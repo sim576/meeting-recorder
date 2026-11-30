@@ -1,0 +1,16 @@
+# 가상환경·빌드 결과
+.venv/
+build/
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+resources/AppIcon.icns
+
+# 비밀값: 절대 올리지 않기 (Google 연결 파일·토큰은 각자 ~/Library/Application Support/MeetingRecorder 에만)
+client_secret*.json
+credentials.json
+token.json
+*.bak*
+
+.DS_Store
