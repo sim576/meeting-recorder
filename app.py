@@ -20,7 +20,7 @@ from AppKit import NSApplication, NSMenu, NSMenuItem
 from Foundation import NSObject
 from PyObjCTools import AppHelper
 
-from meetrec import appicon, audiodev, devices, dialogs, labels, output_switch, prefs
+from meetrec import appicon, audiodev, callmode, devices, dialogs, labels, output_switch, prefs
 from meetrec.config import (
     CONFIG_PATH,
     CREDENTIALS_PATH,
@@ -113,17 +113,6 @@ def _display_asleep() -> bool:
         return False
 
 
-def _meeting_mode(m: dict | None) -> str:
-    """일정으로 미팅 형태 짐작: 화상회의 링크가 있으면 비대면, 장소만 있으면 대면."""
-    if not m:
-        return prefs.last_mode()
-    if m.get("conference"):
-        return "online"
-    if (m.get("location") or "").strip():
-        return "inperson"
-    return prefs.last_mode()
-
-
 def _event_label(m: dict) -> str:
     s = datetime.fromisoformat(m["start"].replace("Z", "+00:00")).astimezone()
     e = datetime.fromisoformat(m["end"].replace("Z", "+00:00")).astimezone()
@@ -155,7 +144,9 @@ class MeetingRecorderApp(rumps.App):
         self._devices_at = 0.0
         self._rec_audio: dict = {}
         self._rec_listen_uid: str | None = None   # 녹음 중 듣는 기기 (볼륨 조절 대상)
-        self._console_mode = prefs.last_mode()     # 콘솔에서 고른 미팅 형태 (online/inperson)
+        self._console_mode = "inperson"            # 콘솔에 보이는 미팅 형태 (online/inperson)
+        self._mode_manual = False                   # 사용자가 직접 고르면 True (자동 판단보다 우선)
+        self._mode_cache: tuple[float, str, str] = (0.0, "inperson", "")
         self._volume_cache: tuple[float, float | None] = (0.0, None)
         self._preselect_pending = False
         self._warning: str | None = None           # 콘솔 상단 경고
@@ -414,6 +405,20 @@ class MeetingRecorderApp(rumps.App):
             except audiodev.AudioDevError as e:
                 self._toast = str(e)
 
+    def _detect_mode(self, fresh: bool = False) -> tuple[str, str]:
+        """지금 화상회의 앱(Google Meet·Teams 등)이 마이크를 쓰면 비대면, 아니면 대면. 3초 캐시."""
+        now = time.monotonic()
+        if fresh or now - self._mode_cache[0] > 3.0:
+            users = None
+            if audiodev.available() and not self.recorder:  # 녹음 중엔 우리 앱도 마이크를 써서 판단하지 않음
+                try:
+                    users = audiodev.mic_users()
+                except audiodev.AudioDevError as e:
+                    log.debug("마이크 사용 앱 확인 실패: %s", e)
+            mode, reason = callmode.detect(users, {os.getpid()})
+            self._mode_cache = (now, mode, reason)
+        return self._mode_cache[1], self._mode_cache[2]
+
     # ------------------------------------------------------------------ Dock
     def _update_dock(self, summary: dict | None = None) -> None:
         """녹음 중이면 빨간 아이콘 + 경과 시간, 처리 중이면 '…', 실패가 있으면 '!' 배지."""
@@ -507,6 +512,7 @@ class MeetingRecorderApp(rumps.App):
         log.info("콘솔 열기")
         self.resume_processing("콘솔을 열었어요")
         self._preselect_pending = True  # 일정 목록을 받으면 지금 진행 중인 일정을 녹음 대기로 고른다
+        self._mode_manual = False       # 미팅 형태는 다시 자동 판단 (화상회의 켜짐 → 비대면, 아니면 대면)
         self._preselect_current_event()
         self._refresh_events()
         self.push_console(force=True)
@@ -530,7 +536,6 @@ class MeetingRecorderApp(rumps.App):
         m = self._current_event()
         if m:
             self._select_key = f"cal:{m['event_id']}"
-            self._console_mode = _meeting_mode(m)
 
     def push_console(self, force: bool = False) -> None:
         if self.console is None:
@@ -723,7 +728,6 @@ class MeetingRecorderApp(rumps.App):
             events.append({
                 "key": f"cal:{m['event_id']}", "title": m["title"], "time": f"{st:%H:%M}–{en:%H:%M}",
                 "attendees": len(m.get("attendees") or []), "labels": m.get("_labels") or [], "now": st <= now < en,
-                "mode": _meeting_mode(m),
             })
         console_meetings = []
         for m in prefs.meetings():
@@ -736,10 +740,19 @@ class MeetingRecorderApp(rumps.App):
                 "key": f"con:{m['id']}", "id": m["id"], "title": m["title"], "attendees": m.get("attendees") or [],
                 "labels": self._preview_labels(cm), "created": created,
             })
-        mode = self.job.data["recording"].get("mode", self._console_mode) if (self.recorder and self.job) else self._console_mode
+        mode_reason = ""
+        if self.recorder and self.job:
+            mode = self.job.data["recording"].get("mode", self._console_mode)
+        elif self._mode_manual:
+            mode = self._console_mode
+        else:
+            mode, mode_reason = self._detect_mode()
+            self._console_mode = mode
         audio = self._resolve_audio(mode=mode)
         state = {
             "mode": mode,
+            "mode_auto": not self._mode_manual and not self.recorder,
+            "mode_reason": mode_reason,
             "warning": self._warning,
             "volume": self._listen_volume() if self.recorder else None,
             "audio": {
@@ -809,7 +822,10 @@ class MeetingRecorderApp(rumps.App):
             mode = str(msg.get("mode") or "")
             if mode in prefs.MODES and not self.recorder:
                 self._console_mode = mode
+                self._mode_manual = True  # 직접 고름: 이번 콘솔에서는 자동 판단보다 우선
                 prefs.set_last_mode(mode)
+        elif action == "auto_mode":
+            self._mode_manual = False
         elif action == "set_volume":
             try:
                 self.set_listen_volume(float(msg.get("value")))
@@ -973,7 +989,7 @@ class MeetingRecorderApp(rumps.App):
             return
         cfg = load_config()
         self.cfg = cfg
-        mode = mode if mode in prefs.MODES else (_meeting_mode(meeting) if meeting else prefs.last_mode())
+        mode = mode if mode in prefs.MODES else self._detect_mode(fresh=True)[0]  # 단축키: 지금 화상회의 중인지로
         prefs.set_last_mode(mode)
         audio = self._resolve_audio(fresh=True, mode=mode)
         for note in audio["notes"]:

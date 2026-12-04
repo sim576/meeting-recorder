@@ -122,3 +122,13 @@ def volume(device: str, value: float | None = None) -> float | None:
         args += ["--set", f"{max(0.0, min(1.0, value)):.3f}"]
     v = _run(*args).get("volume")
     return float(v) if v is not None else None
+
+
+def mic_users() -> list[dict] | None:
+    """지금 마이크를 쓰고 있는 프로세스 [{pid, bundle}]. 확인할 수 없는 macOS면 None."""
+    try:
+        return _run("mic-users", timeout=5)
+    except AudioDevError as e:
+        if e.code != "unsupported":
+            raise
+        return None

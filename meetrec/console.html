@@ -159,9 +159,10 @@
     <div class="row" style="margin-bottom:10px"><h2 style="margin:0">미팅 형태와 오디오</h2><span class="spacer"></span>
       <button class="link" id="refreshAudio">기기 새로고침</button></div>
     <div class="modes">
-      <button class="mode" data-mode="online"><b>💻 비대면 미팅</b><span>Google Meet 등 화상회의. 내 목소리 + 화상회의 상대방 소리를 녹음해요</span></button>
-      <button class="mode" data-mode="inperson"><b>🤝 대면 미팅</b><span>회의실에서 직접 만남. 회의실 목소리 + (있다면) 화상회의 참가자 소리를 녹음해요</span></button>
+      <button class="mode" data-mode="inperson"><b>🤝 대면 미팅</b><span>직접 만나는 미팅 (기본). 회의실 목소리를 녹음하고, 화상회의 참가자가 있으면 그 소리도 함께 녹음해요</span></button>
+      <button class="mode" data-mode="online"><b>💻 비대면 미팅</b><span>Google Meet·Teams가 켜져 있을 때. 내 목소리 + 화상회의 상대방 소리를 녹음해요</span></button>
     </div>
+    <div class="muted" id="modeNote" style="font-size:12px; margin:-4px 0 10px"></div>
     <div class="audio-grid">
       <label>마이크 (내 목소리)<select id="inSel"></select></label>
       <label>듣는 기기 (스피커·이어폰)<select id="outSel"></select></label>
@@ -266,6 +267,9 @@ window.render = function (state) {
 
   // 미팅 형태 + 오디오 기기
   document.querySelectorAll(".mode").forEach((b) => { b.classList.toggle("sel", b.dataset.mode === state.mode); b.disabled = !!rec; });
+  $("modeNote").innerHTML = rec ? "" : state.mode_auto
+    ? `자동: ${esc(state.mode_reason)} · 직접 바꿀 수 있어요`
+    : `직접 고른 형태예요 · <button class="link" data-automode="1">자동으로 되돌리기</button>`;
   renderAudio(state.audio, rec);
 
   // 받는 사람
@@ -369,16 +373,16 @@ document.addEventListener("click", (e) => {
     if (!on && S && S.recipients.selected.length === 1) { toast("받는 메일은 하나 이상 골라야 해요"); return; }
     send({ action: "toggle_recipient", email: chip.dataset.email, on }); return; }
   const opt = t.closest(".opt[data-key]"); if (opt) { selected = opt.dataset.key; renderedKeys.meetingOptions = null;
-    const m = findMeeting(selected); if (m && m.mode && S && m.mode !== S.mode) send({ action: "set_mode", mode: m.mode });
     if (S) window.render(S); return; }
   const modeBtn = t.closest(".mode[data-mode]"); if (modeBtn) { send({ action: "set_mode", mode: modeBtn.dataset.mode }); return; }
+  if (t.closest("[data-automode]")) { send({ action: "auto_mode" }); return; }
   const url = t.closest("[data-url]"); if (url) { send({ action: "open_url", url: url.dataset.url }); return; }
   const open = t.closest("[data-open]"); if (open) { send({ action: "open", what: open.dataset.open }); return; }
 });
 $("inSel").onchange = (e) => send({ action: "set_audio", kind: "input", uid: e.target.value });
 $("outSel").onchange = (e) => send({ action: "set_audio", kind: "output", uid: e.target.value });
 $("refreshAudio").onclick = () => send({ action: "refresh_audio" });
-$("startBtn").onclick = () => send({ action: "start", key: selected, mode: S ? S.mode : "online" });
+$("startBtn").onclick = () => send({ action: "start", key: selected, mode: S ? S.mode : "inperson" });
 $("moreJobs").onclick = () => { showAllJobs = !showAllJobs; renderedKeys.jobs = null; if (S) window.render(S); };
 $("volume").addEventListener("input", (e) => { volumeDragging = true; $("volumeVal").textContent = e.target.value + "%"; });
 $("volume").addEventListener("change", (e) => { volumeDragging = false; send({ action: "set_volume", value: Number(e.target.value) / 100 }); });

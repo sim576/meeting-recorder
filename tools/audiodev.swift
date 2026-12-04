@@ -7,6 +7,7 @@
 //   current-input / set-input --device X             시스템 기본 입력(마이크) 확인·변경
 //   remove --name N --uid U                          통합/다중 기기 지우기 (녹음이 끝나면 정리)
 //   volume --device X [--set 0.0~1.0]                출력 기기 볼륨 확인·변경 (다중 출력 기기로 녹음 중일 때 쓰는 용도)
+//   mic-users                                        지금 마이크를 쓰고 있는 앱(프로세스) 목록 — 화상회의 중인지 판단용 (macOS 14+)
 //   ensure-input  --name N --uid U [--mic 이름] [--recreate]
 //       BlackHole(채널 1,2) + 마이크(채널 3…) 통합 기기를 없으면 만들고, 구성이 다르면 다시 만든다.
 //   prepare-output --name N --uid U [--main 이름] [--activate]
@@ -169,6 +170,25 @@ func setOutputVolume(_ id: AudioObjectID, _ value: Float32) -> Bool {
     return ok
 }
 
+/// 마이크(입력)를 쓰고 있는 프로세스: [{pid, bundle}] (macOS 14+의 CoreAudio 프로세스 객체)
+func micUsers() -> [[String: Any]]? {
+    guard #available(macOS 14.0, *) else { return nil }
+    var addr = address(kAudioHardwarePropertyProcessObjectList)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(systemObject, &addr, 0, nil, &size) == noErr else { return nil }
+    var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(systemObject, &addr, 0, nil, &size, &ids) == noErr else { return nil }
+    var out: [[String: Any]] = []
+    for id in ids where getUInt32(id, kAudioProcessPropertyIsRunningInput) != 0 {
+        var pidAddr = address(kAudioProcessPropertyPID)
+        var pid: pid_t = 0
+        var psize = UInt32(MemoryLayout<pid_t>.size)
+        _ = AudioObjectGetPropertyData(id, &pidAddr, 0, nil, &psize, &pid)
+        out.append(["pid": Int(pid), "bundle": getString(id, kAudioProcessPropertyBundleID) ?? ""])
+    }
+    return out
+}
+
 func setDefaultOutput(_ id: AudioObjectID) throws {
     var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
     var value = id
@@ -327,6 +347,10 @@ func run() throws -> Any {
         guard let d = existingAggregate(name: name, uid: uid, allDevices()) else { return ["removed": false] }
         try destroy(d)
         return ["removed": true]
+
+    case "mic-users":
+        guard let users = micUsers() else { throw Fail("이 macOS에서는 마이크 사용 앱을 확인할 수 없습니다.", code: "unsupported") }
+        return users
 
     case "volume":
         let key = try required("--device")
