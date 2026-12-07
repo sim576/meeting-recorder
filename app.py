@@ -104,6 +104,11 @@ def _fmt_elapsed(sec: float) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
+def _existing(path: str | None) -> str:
+    """파일이 아직 있으면 그 경로, 옮기거나 지웠으면 빈 문자열."""
+    return path if path and Path(path).exists() else ""
+
+
 def _channels(chs) -> str:
     chs = list(chs or [])
     return ", ".join(str(c) for c in chs) if len(chs) <= 2 else f"{chs[0]}–{chs[-1]}"
@@ -152,6 +157,7 @@ class MeetingRecorderApp(rumps.App):
         self._rec_listen_uid: str | None = None   # 녹음 중 듣는 기기 (볼륨 조절 대상)
         self._console_mode = "inperson"            # 콘솔에 보이는 미팅 형태 (online/inperson)
         self._mode_manual = False                   # 사용자가 직접 고르면 True (자동 판단보다 우선)
+        self._archive_ready = False                 # 전사문 보관 폴더를 만들었는지 (문서 폴더 접근 허용 확인)
         self._mode_cache: tuple[float, str, str, str] = (0.0, "inperson", "", "")  # (시각, 형태, 이유, 짧은 근거)
         self._perm_cache: tuple[float, str] = (0.0, "unknown")
         self._perm_requesting = False
@@ -617,11 +623,27 @@ class MeetingRecorderApp(rumps.App):
         self.resume_processing("콘솔을 열었어요")
         if self._capture_mode() == "tap" and self._capture_permission(fresh=True) == "unknown":
             self._request_capture_permission()
+        self._ensure_archive_dir()
         self._preselect_pending = True  # 일정 목록을 받으면 지금 진행 중인 일정을 녹음 대기로 고른다
         self._mode_manual = False       # 미팅 형태는 다시 자동 판단 (화상회의 켜짐 → 비대면, 아니면 대면)
         self._preselect_current_event()
         self._refresh_events()
         self.push_console(force=True)
+
+    def _ensure_archive_dir(self) -> None:
+        """전사문 보관 폴더를 미리 만든다. 처음이면 macOS가 '문서' 폴더 접근을 묻는데,
+        미팅이 끝난 뒤(사용자가 자리에 없을 때)가 아니라 콘솔을 연 지금 묻도록. 묻는 동안 화면이 멈추지 않게 따로 실행."""
+        if not output.archive_enabled(self.cfg) or self._archive_ready:
+            return
+
+        def work():
+            try:
+                output.archive_dir(self.cfg).mkdir(parents=True, exist_ok=True)
+                self._archive_ready = True
+            except OSError as e:
+                log.warning("전사문 보관 폴더를 만들지 못함: %s", e)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _current_event(self) -> dict | None:
         """지금 진행 중이거나 10분 안에 시작하는 일정 (여럿이면 가장 최근에 시작한 것)."""
@@ -795,6 +817,7 @@ class MeetingRecorderApp(rumps.App):
                 "labels": labels_,
                 "recipients": d.get("recipients") or [],
                 "status": status, "tone": tone, "error": error, "link": "",
+                "transcript": _existing(d.get("archived_transcript")),
             })
         for h in reversed(self._history()):
             mids = [m for m in (h.get("message_ids") or []) if m]
@@ -811,6 +834,7 @@ class MeetingRecorderApp(rumps.App):
                 "labels": [n.split("/", 1)[1] for n in (h.get("labels") or []) if "/" in n],
                 "recipients": h.get("recipients") or ([] if mids else ["내 맥 폴더"]),
                 "status": status, "tone": "ok", "error": "", "link": link, "folder": folder,
+                "transcript": _existing(h.get("transcript")),
             })
         return rows[:25]
 
@@ -904,6 +928,7 @@ class MeetingRecorderApp(rumps.App):
             "google": output.google_connected(),
             "delivery": output.resolve_delivery(self.cfg),
             "output_dir": str(output.output_dir(self.cfg)),
+            "archive_dir": str(output.archive_dir(self.cfg)) if output.archive_enabled(self.cfg) else "",
             "calendar": {"source": self._calendar_source(), "mac_status": maccal.status()},
             "capture": self._capture_mode(),
             "model": {"state": self.model.state, "percent": self.model.percent if self.model.state == "downloading" else 100,
@@ -1014,6 +1039,10 @@ class MeetingRecorderApp(rumps.App):
             what = msg.get("what")
             if what == "output":
                 d = output.output_dir(self.cfg)
+                d.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["open", str(d)])
+            elif what == "archive":
+                d = output.archive_dir(self.cfg)
                 d.mkdir(parents=True, exist_ok=True)
                 subprocess.run(["open", str(d)])
             elif what == "audio_permission":

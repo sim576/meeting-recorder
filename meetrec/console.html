@@ -197,6 +197,8 @@
     <div class="settings">
       <div class="set-row"><span>저장 폴더</span>
         <div class="row"><span id="folderPath" class="small"></span><button class="link small" data-open="output">열기</button></div></div>
+      <div class="set-row"><span>전사문 보관</span>
+        <div class="row"><span id="archivePath" class="small"></span><button class="link small" data-open="archive" id="archiveOpen">열기</button></div></div>
       <div class="set-row"><span>Gmail</span>
         <div>
           <div class="row small"><span id="account" class="muted"></span><button class="link small" data-open="google" id="googleBtn"></button></div>
@@ -311,10 +313,12 @@ function jobHTML(j) {
   let act = "";
   if (j.tone === "ok") {
     act = `<span class="ok" title="${esc(j.status)}">✓</span>`
+      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="맥에 보관된 전사문 열기">전사문</button>` : "")
       + (j.link ? `<button class="link small" data-url="${esc(j.link)}">메일</button>` : "")
       + (j.folder ? `<button class="link small" data-path="${esc(j.folder)}">폴더</button>` : "");
   } else {
-    act = `<span class="pill ${j.tone}">${esc(j.status)}</span>`;
+    act = `<span class="pill ${j.tone}">${esc(j.status)}</span>`
+      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="맥에 보관된 전사문 열기">전사문</button>` : "");
   }
   return `<div class="job"><span class="when">${esc(j.when)}</span><span class="title" title="${esc(j.title)}">${esc(j.title)}</span>
     <span class="dur">${esc(j.duration)}</span><span class="act">${act}</span>
@@ -360,6 +364,8 @@ function renderMeetings(ms) {
 
 function renderSettings(state) {
   $("folderPath").textContent = (state.output_dir || "").replace(/^\/Users\/[^/]+/, "~");
+  $("archivePath").textContent = state.archive_dir ? state.archive_dir.replace(/^\/Users\/[^/]+/, "~") : "꺼짐 (설정 파일의 transcript_archive)";
+  $("archiveOpen").hidden = !state.archive_dir;
   const toMail = (state.delivery || []).includes("gmail");
   $("account").textContent = state.google ? state.account : "연결 안 됨";
   $("googleBtn").textContent = state.google ? "다시 연결" : "Gmail로도 받기";

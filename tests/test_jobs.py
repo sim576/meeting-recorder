@@ -106,6 +106,7 @@ def env(tmp_path, monkeypatch):
     cfg["mail"]["max_attachment_mb"] = 1  # 10분 오디오(약 2.4MB) → 3조각
     cfg["delivery"] = "gmail"
     cfg["output_dir"] = str(tmp_path / "out")
+    cfg["transcript_archive_dir"] = str(tmp_path / "archive")
     monkeypatch.setattr(jobs, "load_config", lambda: cfg)
     return fake, cfg, tmp_path
 
@@ -348,3 +349,75 @@ def test_both_delivery_saves_and_sends(env):
     job = _transcribed_job(tmp)
     jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
     assert fake.send_calls == 1 and len(list((tmp / "out").iterdir())) == 1
+
+
+# ---- 전사문 보관 (받는 곳과 상관없이 맥에 모아 두기)
+def test_transcript_archived_even_with_gmail_only(env):
+    fake, cfg, tmp = env
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert fake.send_calls == 3 and not job.dir.exists(), "Gmail 발송 뒤 작업 폴더는 지워져도"
+    (saved,) = (tmp / "archive").iterdir()
+    assert saved.name == "2026-11-17 1402 ABC뷰티 주간 싱크.txt", "전사문은 보관 폴더에 남는다"
+    txt = saved.read_text(encoding="utf-8")
+    assert "미팅명: ABC뷰티 주간 싱크" in txt and "안녕하세요 GMV 리뷰하겠습니다" in txt
+    hist = json.loads((tmp / "history.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert hist["transcript"] == str(saved)
+    assert not (tmp / "out").exists(), "Gmail로만 받으면 결과 폴더(녹음 파일)는 만들지 않음"
+
+
+def test_transcript_archived_before_mail_and_not_duplicated_on_retry(env):
+    fake, cfg, tmp = env
+    fake.fail_on_send_call = {1}  # 첫 메일부터 실패 (인터넷 끊김)
+    job = _transcribed_job(tmp)
+    w = jobs.Worker(on_change=lambda: None)
+    w._process(jobs.Job.load(job.dir))
+    assert len(list((tmp / "archive").iterdir())) == 1, "메일이 실패해도 전사문은 이미 보관됨"
+    w.retry_all_now()
+    w._process(w._next_job())
+    assert not job.dir.exists()
+    assert [p.name for p in (tmp / "archive").iterdir()] == ["2026-11-17 1402 ABC뷰티 주간 싱크.txt"]
+
+
+def test_transcript_archive_in_folder_mode_and_name_collision(env):
+    fake, cfg, tmp = env
+    cfg["delivery"] = "folder"
+    (tmp / "archive").mkdir()
+    (tmp / "archive" / "2026-11-17 1402 ABC뷰티 주간 싱크.txt").write_text("다른 미팅", encoding="utf-8")
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    names = sorted(p.name for p in (tmp / "archive").iterdir())
+    assert names == ["2026-11-17 1402 ABC뷰티 주간 싱크 (2).txt", "2026-11-17 1402 ABC뷰티 주간 싱크.txt"]
+    assert len(list((tmp / "out").iterdir())) == 1, "폴더 저장도 그대로"
+
+
+def test_transcript_archive_can_be_turned_off(env):
+    fake, cfg, tmp = env
+    cfg["transcript_archive"] = False
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert not (tmp / "archive").exists()
+
+
+def test_archive_dir_default_and_console_can_open_it(tmp_path):
+    from meetrec import output
+
+    cfg = {"output_dir": str(tmp_path / "out")}
+    assert output.archive_dir(cfg) == tmp_path / "out" / "전사문"
+    cfg["transcript_archive_dir"] = str(tmp_path / "elsewhere")
+    assert output.is_inside_output(str(tmp_path / "elsewhere" / "a.txt"), cfg)
+    assert output.is_inside_output(str(tmp_path / "out" / "x"), cfg)
+    assert not output.is_inside_output("/etc/hosts", cfg)
+
+
+def test_archive_failure_does_not_block_mail(env, monkeypatch):
+    fake, cfg, tmp = env
+    from meetrec import output
+
+    def denied(*a, **k):
+        raise PermissionError("Operation not permitted")
+
+    monkeypatch.setattr(output, "archive_transcript", denied)
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert fake.send_calls == 3 and not job.dir.exists(), "보관을 못 해도 메일은 보낸다"

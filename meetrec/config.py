@@ -40,6 +40,8 @@ DEFAULTS: dict = {
     "internal_domains": [],  # 하위 라벨(per_client)을 켤 때 '내부'로 볼 회사 도메인 (내 메일 도메인은 자동 포함)
     "delivery": "auto",  # auto: Google 연결했으면 Gmail, 아니면 내 맥 폴더 | folder | gmail | both
     "output_dir": "~/Documents/미팅녹취",
+    "transcript_archive": True,  # 받는 곳과 상관없이 전사문을 맥에도 모아 둠
+    "transcript_archive_dir": "",  # 비우면 output_dir 안의 '전사문' 폴더
     "capture": "auto",  # auto: macOS 14.2+는 BlackHole 없이 녹음 | blackhole
     "input_device": "MeetingRec Input",
     "output_switch": {"enabled": True, "recording_output": "MeetingRec Output"},

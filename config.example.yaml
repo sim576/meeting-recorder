@@ -7,6 +7,10 @@
 delivery: auto
 output_dir: "~/Documents/미팅녹취"
 
+# 전사문 보관: 받는 곳(Gmail·폴더)과 상관없이 모든 미팅의 전사문을 맥의 한 폴더에도 모아 둡니다.
+transcript_archive: true
+transcript_archive_dir: ""   # 비우면 output_dir 안의 '전사문' 폴더 (~/Documents/미팅녹취/전사문)
+
 # Gmail로 받을 때 기본 받는 메일. 비워 두면 연결한 Google 계정 주소. (콘솔에서 녹음마다 고를 수 있어요)
 my_email: ""
 

@@ -376,6 +376,22 @@ class Worker(threading.Thread):
         """결과 보내기: 내 맥 폴더 및/또는 Gmail (설정 delivery, 기본은 Google 연결 여부로 자동)."""
         delivery = job.data.get("delivery") or output.resolve_delivery(cfg)
         job.data["delivery"] = delivery  # 재시도 중에 바뀌지 않게
+        if output.archive_enabled(cfg) and not job.data.get("archived_transcript"):
+            # 발송보다 먼저: 메일이 실패해도 전사문은 맥에 남는다
+            self._write_transcript(job)
+            try:
+                path = output.archive_transcript(job.data, job.file(TRANSCRIPT), cfg)
+            except OSError as e:  # '문서' 폴더 접근 거부 등: 보관만 못 하고 발송은 계속한다
+                log.warning("전사문 보관 실패 (발송은 계속): %s", e)
+                if not job.data.get("archive_error"):
+                    notify("미팅 녹취", f"{job.title}: 전사문을 보관 폴더에 저장하지 못했어요. "
+                           "시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 '문서' 접근을 허용해 주세요.")
+                job.data["archive_error"] = str(e)[:300]
+            else:
+                job.data["archived_transcript"] = str(path)
+                job.data.pop("archive_error", None)
+                log.info("전사문 보관: %s", path)
+            job.save()
         if "folder" in delivery and not job.data.get("saved_folder"):
             self._write_transcript(job)
             folder = output.save_to_folder(job.data, job.file(M4A), job.file(TRANSCRIPT), cfg)
@@ -476,6 +492,7 @@ class Worker(threading.Thread):
             "account": job.data.get("account"),
             "source": (job.data.get("meeting") or {}).get("source"),
             "folder": job.data.get("saved_folder"),
+            "transcript": job.data.get("archived_transcript"),
             "delivery": job.data.get("delivery"),
         }
         HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
