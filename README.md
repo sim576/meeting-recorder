@@ -167,4 +167,4 @@ bash uninstall.sh
 - Google Cloud OAuth 클라이언트를 처음 만드는 방법: [docs/2_Google_OAuth_설정.md](docs/2_Google_OAuth_설정.md) (회사 Workspace '내부' 앱이라 팀원은 다시 만들 필요 없음)
 - BlackHole·녹음용 기기 구조: [docs/1_BlackHole_설정.md](docs/1_BlackHole_설정.md)
 - 테스트: `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest && .venv/bin/python -m pytest tests -q`
-- DMG 만들기: `bash packaging/build_dmg.sh 1.1.0` → `build/dmg/MeetingRecorder-1.1.0.dmg` (Homebrew python@3.12 필요. 앱 안에 Python·라이브러리를 모두 넣고, 화면 없이 자체 점검(`--selftest`)을 통과해야 DMG를 만듭니다)
+- DMG 만들기: `bash packaging/build_dmg.sh 1.2.0` → `build/dmg/MeetingRecorder-1.2.0.dmg` (Homebrew python@3.12 필요. 앱 안에 Python·라이브러리를 모두 넣고, 화면 없이 자체 점검(`--selftest`)을 통과해야 DMG를 만듭니다)
