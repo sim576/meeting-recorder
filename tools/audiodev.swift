@@ -318,9 +318,15 @@ func capturePermission(request: Bool) -> String {
 
 final class Peak {
     private let lock = NSLock()
-    private var sys: Float = 0, mic: Float = 0
-    func add(_ s: Float, _ m: Float) { lock.lock(); sys = max(sys, s); mic = max(mic, m); lock.unlock() }
+    private var sys: Float = 0, mic: Float = 0          // 녹음 시작부터의 최댓값
+    private var recentSys: Float = 0, recentMic: Float = 0  // 마지막 보고 뒤의 최댓값 (콘솔 소리 표시용)
+    func add(_ s: Float, _ m: Float) {
+        lock.lock(); sys = max(sys, s); mic = max(mic, m); recentSys = max(recentSys, s); recentMic = max(recentMic, m); lock.unlock()
+    }
     func values() -> (Float, Float) { lock.lock(); defer { lock.unlock() }; return (sys, mic) }
+    func takeRecent() -> (Float, Float) {
+        lock.lock(); defer { recentSys = 0; recentMic = 0; lock.unlock() }; return (recentSys, recentMic)
+    }
 }
 
 @available(macOS 14.2, *)
@@ -449,7 +455,9 @@ final class TapRecorder {
 
     func report(_ event: String) {
         let (s, m) = peak.values()
-        emit(["event": event, "frames": frames, "sr": sampleRate, "sys_peak": Double(s), "mic_peak": Double(m), "layout": layout])
+        let (rs, rm) = peak.takeRecent()
+        emit(["event": event, "frames": frames, "sr": sampleRate, "sys_peak": Double(s), "mic_peak": Double(m),
+              "sys_now": Double(rs), "mic_now": Double(rm), "layout": layout])
     }
 
     func stop() {

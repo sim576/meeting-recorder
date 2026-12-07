@@ -6,206 +6,211 @@
 <title>미팅 녹취</title>
 <style>
   :root {
-    --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --line: #e3e3e8;
+    --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #86868b; --line: #e5e5ea;
     --accent: #4453c8; --accent-soft: #eceefc; --rec: #e5484d; --rec-soft: #fdecec;
-    --ok: #1f8a4c; --ok-soft: #e6f4ec; --warn: #a15c00; --warn-soft: #fdf1e1; --chip: #f0f0f4;
+    --ok: #1f8a4c; --warn: #a15c00; --warn-soft: #fdf1e1; --chip: #f0f0f4;
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #1c1c1e; --card: #2a2a2d; --text: #f2f2f7; --muted: #a1a1a8; --line: #3a3a3e;
+      --bg: #1c1c1e; --card: #2a2a2d; --text: #f2f2f7; --muted: #98989f; --line: #3a3a3e;
       --accent: #8d98ff; --accent-soft: #2f3358; --rec: #ff6b6f; --rec-soft: #4a2426;
-      --ok: #5fd08c; --ok-soft: #1f3a2a; --warn: #f0b45a; --warn-soft: #43341c; --chip: #36363a;
+      --ok: #5fd08c; --warn: #f0b45a; --warn-soft: #43341c; --chip: #36363a;
     }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; }
-  main { max-width: 920px; margin: 0 auto; padding: 18px 20px 28px; display: grid; gap: 14px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
-  h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--muted); letter-spacing: .02em; }
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 14px 14px 20px; display: grid; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
-    border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; flex: none; }
+    border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; flex: none; }
   button:hover { border-color: var(--accent); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 9px 18px; }
-  button.danger { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: 600; padding: 9px 18px; }
-  button.link { border: none; background: none; color: var(--accent); padding: 2px 4px; }
   button:disabled { opacity: .5; cursor: default; }
-  input[type=text], input[type=email], textarea { font: inherit; color: var(--text); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; }
-  input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  button.link { border: none; background: none; color: var(--accent); padding: 2px 4px; }
+  button.icon { border: none; background: none; color: var(--muted); padding: 2px 5px; font-size: 13px; }
+  button.icon:hover, button.icon.on { color: var(--accent); }
+  input[type=text], input[type=email] { font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; width: 100%; }
+  input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 4px 6px; max-width: 190px; }
   .muted { color: var(--muted); }
-  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .small { font-size: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; }
   .spacer { flex: 1; }
+  kbd { font: 11px -apple-system, sans-serif; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
 
-  /* 상단 상태 */
-  .hero { display: flex; align-items: center; gap: 16px; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
+  /* 상단: 상태 + 녹음 버튼 */
+  .hero { display: grid; gap: 6px; }
+  .hero-top { display: flex; align-items: center; gap: 12px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
   .hero.recording .dot { background: var(--rec); animation: pulse 1.4s ease-in-out infinite; }
   .hero.processing .dot { background: var(--accent); }
-  @keyframes pulse { 50% { opacity: .35; } }
-  .hero .state { font-size: 20px; font-weight: 700; }
-  .hero .elapsed { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--rec); }
-  .hero .sub { color: var(--muted); margin-top: 2px; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .hero-text { flex: 1; min-width: 0; }
+  .state { font-size: 17px; font-weight: 700; }
+  .elapsed { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--rec); margin-left: 6px; }
+  .sub { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero.recording .sub { color: var(--text); font-weight: 600; font-size: 14px; }
+  .big { font-weight: 600; padding: 8px 16px; border-radius: 10px; }
+  .big.start { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .big.stop { background: var(--rec); border-color: var(--rec); color: #fff; }
+  .rec-info { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; padding-left: 22px; }
+  .rec-info .ri-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rec-info .meter { flex: none; }
+  .meter { display: inline-flex; align-items: center; gap: 4px; }
+  .meter i { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+  .meter i b { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  .volume { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; padding-left: 22px; }
+  .volume input { width: 150px; accent-color: var(--accent); }
 
-  /* 미팅 선택 */
-  .options { display: grid; gap: 6px; }
-  .opt { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line);
-    border-radius: 10px; cursor: pointer; }
-  .opt:hover { border-color: var(--accent); }
-  .opt.sel { border-color: var(--accent); background: var(--accent-soft); }
-  .opt input { margin: 0; }
-  .opt .time { width: 92px; flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
-  .opt .title { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .opt .meta { color: var(--muted); white-space: nowrap; }
-  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--chip);
-    color: var(--muted); white-space: nowrap; margin-left: 4px; }
-  .tag.now { background: var(--rec-soft); color: var(--rec); font-weight: 600; }
-  .tag.label { background: var(--accent-soft); color: var(--accent); }
-  .group-title { font-size: 12px; color: var(--muted); margin: 8px 0 2px; }
-  .form { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--line); border-radius: 10px; margin-top: 8px; }
-  .form label { font-size: 12px; color: var(--muted); }
+  .banner { border-radius: 10px; padding: 8px 12px; font-size: 12px; background: var(--warn-soft); color: var(--warn); }
+  .banner.info { background: var(--accent-soft); color: var(--accent); }
 
-  /* 받는 사람 */
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
-    background: var(--chip); border: 1px solid transparent; cursor: pointer; user-select: none; }
+  /* 미팅 고르기 */
+  .head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .opts { display: grid; gap: 2px; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; min-height: 30px; }
+  .opt:hover { background: var(--chip); }
+  .opt.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .opt .time { width: 84px; flex: none; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+  .opt .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt.sel .title { font-weight: 600; }
+  .opt .x { visibility: hidden; }
+  .opt:hover .x { visibility: visible; }
+  .tag { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--rec-soft); color: var(--rec); font-weight: 600; white-space: nowrap; }
+  .manual { display: flex; gap: 6px; margin-top: 6px; }
+
+  /* 미팅 형태 · 마이크 (한 줄) */
+  .setup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 8px; padding: 2px; }
+  .seg button { border: none; background: none; padding: 4px 10px; border-radius: 6px; color: var(--muted); }
+  .seg button.sel { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .hint { font-size: 12px; color: var(--muted); }
+  .help { font-size: 12px; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 8px 10px; margin-top: 8px; line-height: 1.55; }
+  .help p { margin: 0; }
+  .note { font-size: 12px; color: var(--warn); margin-top: 6px; }
+
+  /* 최근 */
+  .job { display: grid; grid-template-columns: 84px 1fr auto auto; gap: 10px; align-items: center; padding: 6px 2px; border-top: 1px solid var(--line); }
+  .job:first-child { border-top: none; }
+  .job .when, .job .dur { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .job .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job .act { display: flex; align-items: center; gap: 2px; justify-content: flex-end; min-width: 56px; }
+  .job .err { grid-column: 2 / -1; color: var(--warn); font-size: 11px; margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+  .pill.rec { background: var(--rec-soft); color: var(--rec); }
+  .pill.busy { background: var(--accent-soft); color: var(--accent); }
+  .pill.warn, .pill.error { background: var(--warn-soft); color: var(--warn); }
+  .pill.muted { background: var(--chip); color: var(--muted); }
+  .ok { color: var(--ok); }
+  .empty { color: var(--muted); padding: 6px 2px; }
+
+  /* 설정 (접힘) */
+  details { padding: 0 4px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; list-style: none; display: inline-flex; gap: 4px; padding: 2px 0; }
+  summary::-webkit-details-marker { display: none; }
+  details[open] summary { color: var(--text); }
+  .settings { display: grid; gap: 10px; margin-top: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .set-row { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: start; }
+  .set-row > span:first-child { color: var(--muted); font-size: 12px; padding-top: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--chip);
+    border: 1px solid transparent; cursor: pointer; user-select: none; font-size: 12px; }
   .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .chip .x { border: none; background: none; padding: 0 0 0 2px; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; }
-  .add { display: flex; gap: 6px; margin-top: 8px; max-width: 420px; }
-
-  .audio-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .audio-grid label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-  select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
-    border-radius: 8px; padding: 7px 8px; width: 100%; }
-  select:disabled { opacity: .7; }
-  .note { font-size: 12px; margin-top: 8px; color: var(--warn); }
-  .labels-preview { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-
-  /* 최근 작업 */
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { font-size: 12px; font-weight: 500; color: var(--muted); }
-  td.when, td.dur { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
-  td.title { font-weight: 600; }
-  .status { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
-  .status.ok { background: var(--ok-soft); color: var(--ok); }
-  .status.rec { background: var(--rec-soft); color: var(--rec); }
-  .status.busy { background: var(--accent-soft); color: var(--accent); }
-  .status.warn, .status.error { background: var(--warn-soft); color: var(--warn); }
-  .status.muted { background: var(--chip); color: var(--muted); }
-  .err { color: var(--warn); font-size: 12px; margin-top: 3px; }
-  .empty { color: var(--muted); padding: 14px 4px; }
-
-  .warning { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 14px; font-weight: 600; }
-  .volume { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 12px; }
-  .volume input { width: 180px; accent-color: var(--accent); }
-  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-  .mode { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left; white-space: normal; }
-  .mode.sel { border-color: var(--accent); background: var(--accent-soft); }
-  .mode b { display: block; margin-bottom: 3px; }
-  .mode span { color: var(--muted); font-size: 12px; }
-  .more { margin-top: 8px; }
-  footer { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; color: var(--muted); padding: 0 4px; }
-  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--text); color: var(--bg);
-    padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .chip .x { border: none; background: none; padding: 0; color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; }
+  .add { display: flex; gap: 6px; margin-top: 6px; max-width: 360px; }
+  .links { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+  #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--text); color: var(--bg);
+    padding: 7px 13px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; font-size: 12px; }
   #toast.show { opacity: .92; }
 </style>
 </head>
 <body>
 <main>
-  <!-- 상태 -->
+  <!-- 상태 + 녹음 버튼 -->
   <section class="card hero" id="hero">
-    <div class="dot"></div>
-    <div style="flex:1; min-width:0">
-      <div class="row"><span class="state" id="stateText">대기 중</span><span class="elapsed" id="elapsed"></span></div>
-      <div class="sub" id="stateSub"></div>
-      <div class="volume" id="volumeRow" hidden>🔈 <span id="volumeLabel">듣는 소리 크기</span>
-        <input type="range" id="volume" min="0" max="100" step="1"> <span id="volumeVal"></span></div>
-    </div>
-    <button class="primary" id="startBtn">● 녹음 시작</button>
-    <button class="danger" id="stopBtn" hidden>■ 녹음 종료</button>
-  </section>
-
-  <div class="warning" id="modelNote" hidden style="background:var(--accent-soft); color:var(--accent)"></div>
-  <div class="warning" id="warning" hidden></div>
-  <div class="warning" id="permWarn" hidden>⚠️ '시스템 오디오 녹음' 권한이 꺼져 있어 화상회의 상대방 소리가 녹음되지 않아요.
-    <button class="link" data-open="audio_permission">설정 열기</button> → '화면 및 시스템 오디오 녹음'에서 '미팅 녹취'를 켜 주세요.</div>
-
-  <!-- 새 녹음: 미팅 선택 -->
-  <section class="card" id="newCard">
-    <h2>어떤 미팅을 녹음할까요?</h2>
-    <div class="options" id="meetingOptions"></div>
-    <div class="row" style="margin-top:8px">
-      <button class="link" id="showForm">＋ 미팅 만들기</button>
-      <span class="muted">캘린더에 없는 미팅을 여기서 만들 수 있어요 (캘린더에는 추가되지 않아요)</span>
-    </div>
-    <div class="form" id="meetingForm" hidden>
-      <div><label for="mTitle">미팅명</label><input type="text" id="mTitle" placeholder="예: ABC뷰티 주간 리뷰"></div>
-      <div><label for="mAttendees">참석자 메일 (선택, 쉼표로 구분 — 라벨을 정하는 데 써요)</label>
-        <input type="text" id="mAttendees" placeholder="예: kim@abcbeauty.co.kr, lee@abcbeauty.co.kr"></div>
-      <div class="row"><button class="primary" id="saveMeeting">만들기</button><button id="cancelMeeting">취소</button>
-        <span class="muted" id="formPreview"></span></div>
-    </div>
-  </section>
-
-  <!-- 녹음 중 -->
-  <section class="card" id="recCard" hidden>
-    <h2>지금 녹음 중인 미팅</h2>
-    <div class="row"><span style="font-size:16px; font-weight:700" id="recTitle"></span><span class="tag" id="recSource"></span></div>
-    <div class="muted" id="recMeta" style="margin-top:4px"></div>
-  </section>
-
-  <!-- 오디오 기기 -->
-  <section class="card" id="audioCard">
-    <div class="row" style="margin-bottom:10px"><h2 style="margin:0">미팅 형태와 오디오</h2><span class="spacer"></span>
-      <button class="link" id="refreshAudio">기기 새로고침</button></div>
-    <div class="modes">
-      <button class="mode" data-mode="inperson"><b>🤝 대면 미팅</b><span>직접 만나는 미팅 (기본). 회의실 목소리를 녹음하고, 화상회의 참가자가 있으면 그 소리도 함께 녹음해요</span></button>
-      <button class="mode" data-mode="online"><b>💻 비대면 미팅</b><span>Google Meet·Teams가 켜져 있을 때. 내 목소리 + 화상회의 상대방 소리를 녹음해요</span></button>
-    </div>
-    <div class="muted" id="modeNote" style="font-size:12px; margin:-4px 0 10px"></div>
-    <div class="audio-grid">
-      <label>마이크 (내 목소리)<select id="inSel"></select></label>
-      <label>듣는 기기 (스피커·이어폰)<select id="outSel"></select></label>
-    </div>
-    <div class="muted" id="audioInfo" style="font-size:12px; margin-top:8px"></div>
-    <div class="note" id="audioNote"></div>
-  </section>
-
-  <!-- 결과 받는 곳: 내 맥 폴더 / Gmail -->
-  <section class="card">
-    <h2 id="recipTitle">결과 받는 곳</h2>
-    <div id="folderRow" class="row" hidden>📁 <span id="folderPath"></span>
-      <button class="link" data-open="output">폴더 열기</button></div>
-    <div id="mailBox" hidden>
-      <div class="chips" id="recipients"></div>
-      <div class="add">
-        <input type="email" id="newRecipient" placeholder="다른 메일 주소 추가">
-        <button id="addRecipient">추가</button>
+    <div class="hero-top">
+      <span class="dot"></span>
+      <div class="hero-text">
+        <div><span class="state" id="stateText">대기 중</span><span class="elapsed" id="elapsed"></span></div>
+        <div class="sub" id="stateSub"></div>
       </div>
-      <div class="labels-preview"><span class="muted">붙을 라벨</span> <span id="labelPreview"></span></div>
+      <button class="big start" id="startBtn">● 녹음 시작</button>
+      <button class="big stop" id="stopBtn" hidden>■ 녹음 종료</button>
     </div>
-    <div class="muted" id="deliveryNote" style="font-size:12px; margin-top:8px"></div>
+    <div class="rec-info" id="recInfo" hidden>
+      <span class="ri-text"><span id="recMode"></span> · 🎤 <span id="recMic"></span></span>
+      <span class="meter" title="내 목소리 (마이크)">🎙<i><b id="lvMic"></b></i></span>
+      <span class="meter" title="맥에서 나는 소리 (화상회의 상대방)">💻<i><b id="lvSys"></b></i></span>
+    </div>
+    <div class="volume" id="volumeRow" hidden>🔈 <span id="volumeLabel">듣는 소리</span>
+      <input type="range" id="volume" min="0" max="100" step="1"> <span id="volumeVal"></span></div>
   </section>
 
-  <!-- 최근 작업 -->
+  <div class="banner info" id="modelNote" hidden></div>
+  <div class="banner" id="warning" hidden></div>
+  <div class="banner" id="permWarn" hidden>⚠️ 시스템 오디오 녹음 권한이 꺼져 있어 상대방 소리가 녹음되지 않아요.
+    <button class="link" data-open="audio_permission">설정 열기</button></div>
+
+  <!-- 녹음 전: 미팅 · 형태 · 마이크 -->
+  <section class="card" id="setupCard">
+    <div class="head">미팅<span class="spacer"></span><span id="eventsNote" style="font-weight:400"></span></div>
+    <div class="opts" id="meetingOptions"></div>
+    <button class="link small" id="manualToggle" style="margin-top:4px">＋ 직접 입력</button>
+    <div class="manual" id="manualForm" hidden>
+      <input type="text" id="mTitle" placeholder="미팅명">
+      <button id="saveMeeting">추가</button><button class="icon" id="cancelMeeting" title="닫기">✕</button>
+    </div>
+
+    <div class="setup">
+      <div class="seg" id="modeSeg">
+        <button data-mode="inperson">대면</button><button data-mode="online">비대면</button>
+      </div>
+      <span class="hint" id="modeHint"></span>
+      <button class="icon" id="helpBtn" title="설명 보기">ⓘ</button>
+      <span class="spacer"></span>
+      <span class="row" title="마이크 (내 목소리)">🎤 <select id="inSel"></select></span>
+      <span class="row" id="outWrap" title="듣는 기기" hidden>🎧 <select id="outSel"></select></span>
+    </div>
+    <div class="note" id="audioNote" hidden></div>
+    <div class="help" id="modeHelp" hidden>
+      <p>• 화상회의(Google Meet·Teams·Zoom)가 마이크를 쓰고 있으면 <b>비대면</b>, 아니면 <b>대면</b>으로 자동 선택돼요. 녹음 중에 화상회의에 들어가도 비대면으로 바뀌어요.</p>
+      <p>• 형태마다 마지막에 고른 마이크를 기억해요. 그 마이크가 연결돼 있지 않으면 맥북 마이크를 써요.</p>
+      <p>• 어느 형태든 내 목소리와 맥에서 나는 소리(화상회의 상대방)를 함께 녹음해요.</p>
+      <p id="modeReason"></p>
+    </div>
+  </section>
+
+  <!-- 최근 -->
   <section class="card">
-    <div class="row" style="margin-bottom:6px"><h2 style="margin:0">최근 작업</h2><span class="spacer"></span>
-      <button class="link" id="retryBtn" hidden>멈춘 작업 다시 시도</button></div>
+    <div class="head">최근<span class="spacer"></span><button class="link small" id="retryBtn" hidden>멈춘 작업 다시 시도</button></div>
     <div id="jobs"></div>
-    <div class="more"><button class="link" id="moreJobs" hidden></button></div>
+    <button class="link small" id="moreJobs" hidden></button>
   </section>
 
-  <footer>
-    <span id="account"></span>
-    <span class="spacer"></span>
-    <button class="link" data-open="google" id="googleBtn">Google 계정 연결</button>
-    <button class="link" data-open="config">설정 파일</button>
-    <button class="link" data-open="jobs">작업 폴더</button>
-    <button class="link" data-open="log">로그</button>
-  </footer>
+  <!-- 설정 (접힘) -->
+  <details id="settings">
+    <summary>⚙︎ 설정</summary>
+    <div class="settings">
+      <div class="set-row"><span>저장 폴더</span>
+        <div class="row"><span id="folderPath" class="small"></span><button class="link small" data-open="output">열기</button></div></div>
+      <div class="set-row"><span>Gmail</span>
+        <div>
+          <div class="row small"><span id="account" class="muted"></span><button class="link small" data-open="google" id="googleBtn"></button></div>
+          <div id="mailBox" hidden style="margin-top:6px">
+            <div class="chips" id="recipients"></div>
+            <div class="add"><input type="email" id="newRecipient" placeholder="받는 메일 추가"><button id="addRecipient">추가</button></div>
+          </div>
+        </div></div>
+      <div class="set-row"><span>캘린더</span><div class="row small" id="calRow"></div></div>
+      <div class="set-row"><span>단축키</span><div class="small"><kbd id="hotkey"></kbd> 녹음 시작·종료 · 노트북을 덮어도 종료</div></div>
+      <div class="set-row"><span>파일</span>
+        <div class="links small"><button class="link" data-open="config">설정 파일</button><button class="link" data-open="jobs">작업 폴더</button><button class="link" data-open="log">로그</button></div></div>
+    </div>
+  </details>
 </main>
 <div id="toast"></div>
 
@@ -215,167 +220,120 @@ const send = (msg) => window.webkit.messageHandlers.meetrec.postMessage(JSON.str
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
   return (h ? h + ":" + String(m).padStart(2,"0") : String(m).padStart(2,"0")) + ":" + String(s).padStart(2,"0"); };
-const labelTags = (labels) => (labels || []).map((l) => `<span class="tag label">${esc(l)}</span>`).join("");
+const MODE = { inperson: "대면", online: "비대면" };
+window.addEventListener("error", (e) => {  // 화면 오류는 앱 로그에 남긴다 (사용자에게 보이지 않는 문제 추적용)
+  try { send({ action: "js_error", message: String(e.message || e.error || "").slice(0, 300), line: e.lineno || 0 }); } catch (_) {}
+});
 
 let S = null;               // 마지막으로 받은 상태
 let selected = "auto";      // 고른 미팅
 let renderedKeys = {};      // 섹션별로 마지막에 그린 내용 (입력 중인 칸을 덮어쓰지 않으려고)
 let recBase = null;         // 녹음 경과 시간 계산용 { elapsed, at }
-let showAllJobs = false;    // 최근 작업: 7개만 보이고 나머지는 접기
+let showAllJobs = false;
 let volumeDragging = false;
-const JOBS_VISIBLE = 7;
+const JOBS_VISIBLE = 5;
 
 function setHTML(id, html) { if (renderedKeys[id] !== html) { $(id).innerHTML = html; renderedKeys[id] = html; } }
-
 function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600); }
 
 window.render = function (state) {
   S = state;
-  if (state.toast) toast(state.toast);
-  if (state.select_key) selected = state.select_key;
+  // 한 번만 적용할 값: 다시 그릴 때(미팅을 직접 고를 때 등) 또 적용되면 고른 미팅이 되돌아가므로 쓰고 지운다
+  if (state.toast) { toast(state.toast); delete state.toast; }
+  if (state.select_key) { selected = state.select_key; delete state.select_key; }
   const rec = state.recording;
 
   // 상단 상태
-  const hero = $("hero");
-  hero.className = "card hero" + (rec ? " recording" : state.processing ? " processing" : "");
+  $("hero").className = "card hero" + (rec ? " recording" : state.processing ? " processing" : "");
   $("startBtn").hidden = !!rec; $("stopBtn").hidden = !rec;
   $("startBtn").disabled = !state.can_record;
+  $("stopBtn").title = `${state.hotkey || ""} 또는 노트북을 덮어도 종료돼요`;
+  $("startBtn").title = `단축키 ${state.hotkey || ""}`;
   if (rec) {
     $("stateText").textContent = "녹음 중";
     recBase = { elapsed: rec.elapsed, at: performance.now() };
-    $("stateSub").textContent = `${rec.started} 시작 · 단축키 ${state.hotkey || ""}로도 끝낼 수 있어요`;
+    $("stateSub").textContent = rec.resolved ? rec.title : "일정 확인 중…";
+    $("recMode").textContent = (MODE[rec.mode] || "") + (rec.mode_detected ? ` · ${rec.mode_detected}` : "");
+    $("recMic").textContent = rec.mic || "-";
+    $("lvMic").style.width = Math.round((rec.levels?.mic || 0) * 100) + "%";
+    $("lvSys").style.width = Math.round((rec.levels?.sys || 0) * 100) + "%";
   } else {
     recBase = null; $("elapsed").textContent = "";
     $("stateText").textContent = state.processing ? "처리 중" : "대기 중";
-    $("stateSub").textContent = state.processing ? state.processing
-      : `녹음 시작을 누르거나 단축키 ${state.hotkey || ""}를 누르세요`;
+    $("stateSub").innerHTML = state.processing ? esc(state.processing) : `<kbd>${esc(state.hotkey || "")}</kbd>`;
   }
+  $("recInfo").hidden = !rec;
   tick();
 
-  // 처음 실행: 받아쓰기 모델 내려받기
-  const md = state.model || {};
-  $("modelNote").hidden = !(md.state === "downloading" || md.state === "error");
-  $("modelNote").textContent = md.state === "downloading"
-    ? `⬇️ 받아쓰기 모델을 내려받는 중이에요 ${md.percent}% (처음 한 번, 약 1.6GB). 녹음은 지금도 할 수 있어요.`
-    : md.state === "error" ? `⚠️ 받아쓰기 모델을 내려받지 못했어요 (${md.error}). 인터넷 연결을 확인해 주세요. 자동으로 다시 시도해요.` : "";
-
-  // 경고 (녹음 기기 끊김 등)
-  $("warning").hidden = !state.warning; $("warning").textContent = state.warning ? "⚠️ " + state.warning : "";
-  // 녹음 중 볼륨 (다중 출력 기기라 키보드 볼륨 키가 안 먹혀서 여기서 조절)
+  // 녹음 중 볼륨 (BlackHole 방식일 때만: 키보드 볼륨 키가 안 먹혀서)
   const v = state.volume;
   $("volumeRow").hidden = !(rec && v);
   if (rec && v && !volumeDragging) {
     $("volume").value = Math.round(v.value * 100); $("volumeVal").textContent = Math.round(v.value * 100) + "%";
-    $("volumeLabel").textContent = `듣는 소리 크기 (${v.device})`;
+    $("volumeLabel").textContent = `듣는 소리 (${v.device})`;
   }
 
-  // 미팅 선택 / 녹음 중 미팅
-  $("newCard").hidden = !!rec; $("recCard").hidden = !rec;
-  if (rec) {
-    $("recTitle").textContent = rec.title;
-    $("recSource").textContent = rec.source_label;
-    $("recMeta").textContent = rec.attendees_text || "";
-  } else {
-    renderMeetings(state.meetings);
-  }
-
-  // 미팅 형태 + 오디오 기기
-  document.querySelectorAll(".mode").forEach((b) => { b.classList.toggle("sel", b.dataset.mode === state.mode); b.disabled = !!rec; });
-  $("modeNote").innerHTML = rec ? "" : state.mode_auto
-    ? `자동: ${esc(state.mode_reason)} · 직접 바꿀 수 있어요`
-    : `직접 고른 형태예요 · <button class="link" data-automode="1">자동으로 되돌리기</button>`;
-  renderAudio(state.audio, rec);
-
-  // 결과 받는 곳
-  const toFolder = (state.delivery || []).includes("folder"), toMail = (state.delivery || []).includes("gmail");
-  $("folderRow").hidden = !toFolder; $("mailBox").hidden = !toMail;
-  $("folderPath").textContent = (state.output_dir || "").replace(/^\/Users\/[^/]+/, "~");
-  $("recipTitle").textContent = rec ? "이번 녹음 결과 받는 곳" : "결과 받는 곳";
-  $("deliveryNote").textContent = toMail && !toFolder ? "녹음 파일과 전사문을 메일로 보내고, 맥에서는 지워요."
-    : toMail ? "내 맥 폴더에 저장하고 메일로도 보내요."
-    : "녹음 파일과 전사문을 내 맥 폴더에 저장해요. 메일로도 받으려면 아래 'Gmail로도 받기'를 연결하세요.";
-  const r = state.recipients;
-  setHTML("recipients", r.known.length ? r.known.map((e) => {
-    const on = r.selected.includes(e);
-    const removable = e !== state.account;
-    return `<span class="chip ${on ? "on" : ""}" data-email="${esc(e)}">${on ? "✓ " : ""}${esc(e)}` +
-      (removable ? `<button class="x" title="목록에서 지우기" data-remove="${esc(e)}">×</button>` : "") + `</span>`;
-  }).join("") : `<span class="muted">Google 계정을 연결하면 내 메일이 기본으로 들어가요</span>`);
-
-  // 라벨 미리보기: 기본은 '미팅녹취' 하나
-  let subs = [], note = "";
-  if (state.per_client) {
-    if (rec) { subs = rec.labels; if (!rec.resolved) note = "미팅이 정해지면 표시돼요"; }
-    else if (selected === "auto") { note = "녹음을 시작하면 지금 캘린더 일정으로 정해요"; }
-    else { const m = findMeeting(selected); subs = m ? m.labels : []; }
-  } else {
-    note = "Gmail에서 이 라벨 하나로 모든 미팅 녹취를 모아 볼 수 있어요";
-  }
-  setHTML("labelPreview", labelTags([state.label_root, ...(subs || [])]) + (note ? ` <span class="muted">${esc(note)}</span>` : ""));
-
-  // 최근 작업
-  $("retryBtn").hidden = !(state.failing || state.gave_up);
-  const showLabels = state.jobs.some((j) => (j.labels || []).length);
-  const jobs = showAllJobs ? state.jobs : state.jobs.slice(0, JOBS_VISIBLE);
-  const hidden = state.jobs.length - JOBS_VISIBLE;
-  $("moreJobs").hidden = hidden <= 0;
-  $("moreJobs").textContent = showAllJobs ? "접기" : `이전 작업 ${hidden}개 더 보기`;
-  setHTML("jobs", state.jobs.length ? `<table><thead><tr><th>시간</th><th>미팅</th><th>길이</th>${showLabels ? "<th>라벨</th>" : ""}<th>받는 사람</th><th>상태</th></tr></thead><tbody>` +
-    jobs.map((j) => `<tr>
-      <td class="when">${esc(j.when)}</td>
-      <td class="title">${esc(j.title)}</td>
-      <td class="dur">${esc(j.duration)}</td>
-      ${showLabels ? `<td>${labelTags(j.labels)}</td>` : ""}
-      <td class="muted">${(j.recipients || []).map(esc).join("<br>")}</td>
-      <td><span class="status ${j.tone}">${esc(j.status)}</span>${j.link ? ` <button class="link" data-url="${esc(j.link)}">메일 보기</button>` : ""}${j.folder ? ` <button class="link" data-path="${esc(j.folder)}">폴더 열기</button>` : ""}
-        ${j.error ? `<div class="err">${esc(j.error)}</div>` : ""}</td></tr>`).join("") + `</tbody></table>`
-    : `<div class="empty">아직 녹음한 미팅이 없어요.</div>`);
-
-  // 계정
-  $("account").textContent = state.google ? `Gmail: ${state.account}` : "Google 로그인 없이 사용 중";
-  $("googleBtn").textContent = state.google ? "Gmail 다시 연결" : "Gmail로도 받기 (선택)";
-
-  // 시스템 오디오 녹음 권한 (BlackHole 없는 녹음)
+  // 알림 줄: 필요할 때만
+  const md = state.model || {};
+  $("modelNote").hidden = !(md.state === "downloading" || md.state === "error");
+  $("modelNote").textContent = md.state === "downloading"
+    ? `⬇️ 받아쓰기 모델 내려받는 중 ${md.percent}% (처음 한 번). 녹음은 지금도 할 수 있어요.`
+    : md.state === "error" ? `⚠️ 받아쓰기 모델을 내려받지 못했어요. 인터넷 연결을 확인해 주세요 (자동으로 다시 시도해요).` : "";
+  $("warning").hidden = !state.warning; $("warning").textContent = state.warning ? "⚠️ " + state.warning : "";
   const perm = state.capture === "tap" ? state.capture_permission : "granted";
   $("permWarn").hidden = perm !== "denied";
+
+  // 녹음 전 설정: 미팅 · 형태 · 마이크
+  $("setupCard").hidden = !!rec;
+  if (!rec) {
+    renderMeetings(state.meetings);
+    document.querySelectorAll("#modeSeg [data-mode]").forEach((b) => b.classList.toggle("sel", b.dataset.mode === state.mode));
+    $("modeHint").innerHTML = state.mode_auto
+      ? `자동${state.mode_hint ? " · " + esc(state.mode_hint) : ""}`
+      : `직접 선택 · <button class="link small" data-automode="1">자동으로</button>`;
+    $("modeReason").textContent = state.mode_auto && state.mode_reason ? "지금: " + state.mode_reason : "";
+    renderAudio(state.audio);
+  }
+
+  // 최근
+  $("retryBtn").hidden = !(state.failing || state.gave_up);
+  const jobs = showAllJobs ? state.jobs : state.jobs.slice(0, JOBS_VISIBLE);
+  const more = state.jobs.length - JOBS_VISIBLE;
+  $("moreJobs").hidden = more <= 0;
+  $("moreJobs").textContent = showAllJobs ? "접기" : `${more}개 더 보기`;
+  setHTML("jobs", state.jobs.length ? jobs.map(jobHTML).join("") : `<div class="empty">아직 녹음한 미팅이 없어요</div>`);
+
+  renderSettings(state);
 };
 
-function renderAudio(a, rec) {
+function jobHTML(j) {
+  let act = "";
+  if (j.tone === "ok") {
+    act = `<span class="ok" title="${esc(j.status)}">✓</span>`
+      + (j.link ? `<button class="link small" data-url="${esc(j.link)}">메일</button>` : "")
+      + (j.folder ? `<button class="link small" data-path="${esc(j.folder)}">폴더</button>` : "");
+  } else {
+    act = `<span class="pill ${j.tone}">${esc(j.status)}</span>`;
+  }
+  return `<div class="job"><span class="when">${esc(j.when)}</span><span class="title" title="${esc(j.title)}">${esc(j.title)}</span>
+    <span class="dur">${esc(j.duration)}</span><span class="act">${act}</span>
+    ${j.error ? `<span class="err" title="${esc(j.error)}">${esc(j.error)}</span>` : ""}</div>`;
+}
+
+function renderAudio(a) {
   if (!a) return;
-  const opts = (list, cur) => list.length
-    ? list.map((d) => `<option value="${esc(d.uid)}">${esc(d.name)}${d.builtin ? " (맥북)" : ""}</option>`).join("")
-    : `<option value="">연결된 기기가 없어요</option>`;
+  const opts = (list) => list.length
+    ? list.map((d) => `<option value="${esc(d.uid)}">${esc(d.name)}</option>`).join("")
+    : `<option value="">기기 없음</option>`;
   setHTML("inSel", opts(a.inputs)); setHTML("outSel", opts(a.outputs));
   for (const [id, val] of [["inSel", a.input], ["outSel", a.output]]) {
     const el = $(id); if (document.activeElement !== el && el.value !== val) el.value = val;
-    el.disabled = !!rec;
   }
   const tap = S && S.capture === "tap";
-  $("outSel").parentElement.hidden = tap;
-  if (tap) {
-    $("audioInfo").textContent = (rec && a.in_use ? `이번 녹음 마이크: ${a.in_use.input || "-"} · ` : "") +
-      "소리는 지금 쓰는 스피커·이어폰으로 그대로 나오고 볼륨 키도 그대로 돼요. 맥에서 나는 소리(화상회의 상대방)와 마이크를 함께 녹음해요.";
-    $("audioNote").textContent = rec ? "" : (a.notes || []).filter((n) => n.includes("마이크")).join(" · ");
-    return;
-  }
-  $("audioInfo").textContent = rec && a.in_use
-    ? `이번 녹음: 마이크 ${a.in_use.input || "-"} · 듣는 기기 ${a.in_use.output || "-"} (바꾸면 다음 녹음부터 적용돼요)`
-    : (S && S.mode === "inperson"
-        ? "대면 미팅에서 마지막으로 고른 기기를 기억해요. 회의실 목소리는 맥북 마이크가 잘 잡아요."
-        : "비대면 미팅에서 마지막으로 고른 기기를 기억해요.") + " 그 기기가 연결돼 있지 않으면 맥북 마이크·스피커를 써요.";
-  $("audioNote").textContent = rec ? "" : (a.notes || []).join(" · ");
-}
-
-function consoleMeetingsHTML(ms, opt) {
-  let html = "";
-  if (ms.console.length) {
-    html += `<div class="group-title">콘솔에서 만든 미팅</div>`;
-    html += ms.console.map((m) => opt(m, `<span class="time">${esc(m.created)}</span>
-      <span class="title">${esc(m.title)}</span><span class="meta">${m.attendees.length ? m.attendees.length + "명" : "참석자 없음"}</span>
-      ${labelTags(m.labels)}<button class="x link" title="지우기" data-delete="${esc(m.id)}">지우기</button>`)).join("");
-  }
-  return html;
+  $("outWrap").hidden = tap;
+  const notes = (a.notes || []).filter((n) => !tap || n.includes("마이크"));
+  $("audioNote").hidden = !notes.length; $("audioNote").textContent = notes.join(" · ");
 }
 
 function findMeeting(key) {
@@ -385,34 +343,47 @@ function findMeeting(key) {
 
 function renderMeetings(ms) {
   if (selected !== "auto" && !findMeeting(selected)) selected = "auto";
-  const opt = (m, body) => `<label class="opt ${selected === m.key ? "sel" : ""}" data-key="${esc(m.key)}">
-      <input type="radio" name="meeting" ${selected === m.key ? "checked" : ""}>${body}</label>`;
-  let html = opt({ key: "auto" }, `<span class="title">자동 <span class="muted" style="font-weight:400">— 지금 캘린더 일정을 찾고, 없으면 미팅명을 물어봐요</span></span>`);
-  html += `<div class="group-title">오늘 캘린더 ${ms.events_note ? "· " + esc(ms.events_note) : ""}</div>`;
-  const cal = S && S.calendar;
-  if (cal && cal.source === "none") {
-    html += `<div class="muted" style="padding:4px 2px">맥 '캘린더' 앱의 일정을 가져올 수 있어요. 구글 캘린더는 시스템 설정 → 인터넷 계정에서 Google을 추가하면 함께 나와요.
-      <button class="link" data-calendar="1">${cal.mac_status === "denied" ? "캘린더 접근 허용하기" : "📅 캘린더 연결"}</button></div>`;
-    setHTML("meetingOptions", html + consoleMeetingsHTML(ms, opt));
-    return;
-  }
-  html += ms.events.length ? ms.events.map((m) => opt(m, `<span class="time">${esc(m.time)}</span>
-      <span class="title">${esc(m.title)}</span>${m.now ? `<span class="tag now">진행 중</span>` : ""}
-      <span class="meta">${m.attendees}명</span>${labelTags(m.labels)}`)).join("")
-    : `<div class="muted" style="padding:4px 2px">남은 일정이 없어요</div>`;
-  html += consoleMeetingsHTML(ms, opt);
+  const opt = (key, body) => `<div class="opt ${selected === key ? "sel" : ""}" data-key="${esc(key)}">${body}</div>`;
+  let html = ms.events.map((m) => opt(m.key, `<span class="time">${esc(m.time)}</span>
+      <span class="title">${esc(m.title)}</span>${m.now ? `<span class="tag">진행 중</span>` : ""}`)).join("");
+  html += ms.console.map((m) => opt(m.key, `<span class="time">직접 입력</span><span class="title">${esc(m.title)}</span>
+      <button class="icon x" title="지우기" data-delete="${esc(m.id)}">✕</button>`)).join("");
+  html += opt("auto", `<span class="time">자동</span><span class="title muted">시작할 때 일정 확인 (없으면 미팅명을 물어봐요)</span>`);
   setHTML("meetingOptions", html);
+
+  const cal = S && S.calendar;
+  const calOff = cal && cal.source === "none";
+  setHTML("eventsNote", calOff
+    ? `<button class="link small" data-calendar="1">📅 ${cal.mac_status === "denied" ? "캘린더 접근 허용" : "캘린더 연결"}</button>`
+    : esc(ms.events_note || (ms.events.length ? "" : "남은 일정 없음")));
 }
 
-function tick() {
-  if (recBase) $("elapsed").textContent = fmt(recBase.elapsed + (performance.now() - recBase.at) / 1000);
+function renderSettings(state) {
+  $("folderPath").textContent = (state.output_dir || "").replace(/^\/Users\/[^/]+/, "~");
+  const toMail = (state.delivery || []).includes("gmail");
+  $("account").textContent = state.google ? state.account : "연결 안 됨";
+  $("googleBtn").textContent = state.google ? "다시 연결" : "Gmail로도 받기";
+  $("mailBox").hidden = !toMail;
+  const r = state.recipients;
+  setHTML("recipients", r.known.map((e) => {
+    const on = r.selected.includes(e);
+    return `<span class="chip ${on ? "on" : ""}" data-email="${esc(e)}">${on ? "✓ " : ""}${esc(e)}` +
+      (e !== state.account ? `<button class="x" title="목록에서 지우기" data-remove="${esc(e)}">×</button>` : "") + `</span>`;
+  }).join(""));
+  const cal = state.calendar || {};
+  setHTML("calRow", cal.source === "google" ? `<span>Google 캘린더</span>`
+    : cal.source === "mac" ? `<span>맥 캘린더 앱</span>`
+    : `<span class="muted">연결 안 됨</span><button class="link small" data-calendar="1">연결</button>`);
+  $("hotkey").textContent = state.hotkey || "";
 }
+
+function tick() { if (recBase) $("elapsed").textContent = fmt(recBase.elapsed + (performance.now() - recBase.at) / 1000); }
 setInterval(tick, 250);
 
 // ---------------- 이벤트
 document.addEventListener("click", (e) => {
   const t = e.target;
-  const del = t.closest("[data-delete]"); if (del) { e.preventDefault(); send({ action: "delete_meeting", id: del.dataset.delete }); return; }
+  const del = t.closest("[data-delete]"); if (del) { e.stopPropagation(); send({ action: "delete_meeting", id: del.dataset.delete }); return; }
   const rm = t.closest("[data-remove]"); if (rm) { e.stopPropagation(); send({ action: "remove_recipient", email: rm.dataset.remove }); return; }
   const chip = t.closest(".chip[data-email]");
   if (chip) { const on = !chip.classList.contains("on");
@@ -420,32 +391,32 @@ document.addEventListener("click", (e) => {
     send({ action: "toggle_recipient", email: chip.dataset.email, on }); return; }
   const opt = t.closest(".opt[data-key]"); if (opt) { selected = opt.dataset.key; renderedKeys.meetingOptions = null;
     if (S) window.render(S); return; }
-  const modeBtn = t.closest(".mode[data-mode]"); if (modeBtn) { send({ action: "set_mode", mode: modeBtn.dataset.mode }); return; }
+  const modeBtn = t.closest("[data-mode]"); if (modeBtn) { send({ action: "set_mode", mode: modeBtn.dataset.mode });
+    if (S && !S.recording) { S.mode = modeBtn.dataset.mode; S.mode_auto = false; window.render(S); } return; }
   if (t.closest("[data-automode]")) { send({ action: "auto_mode" }); return; }
   if (t.closest("[data-calendar]")) { send({ action: "connect_calendar" }); return; }
   const pth = t.closest("[data-path]"); if (pth) { send({ action: "open_path", path: pth.dataset.path }); return; }
   const url = t.closest("[data-url]"); if (url) { send({ action: "open_url", url: url.dataset.url }); return; }
   const open = t.closest("[data-open]"); if (open) { send({ action: "open", what: open.dataset.open }); return; }
 });
+$("helpBtn").onclick = () => { const h = $("modeHelp"); h.hidden = !h.hidden; $("helpBtn").classList.toggle("on", !h.hidden); };
 $("inSel").onchange = (e) => send({ action: "set_audio", kind: "input", uid: e.target.value });
 $("outSel").onchange = (e) => send({ action: "set_audio", kind: "output", uid: e.target.value });
-$("refreshAudio").onclick = () => send({ action: "refresh_audio" });
 $("startBtn").onclick = () => send({ action: "start", key: selected, mode: S ? S.mode : "inperson" });
+$("stopBtn").onclick = () => send({ action: "stop" });
+$("retryBtn").onclick = () => send({ action: "retry" });
 $("moreJobs").onclick = () => { showAllJobs = !showAllJobs; renderedKeys.jobs = null; if (S) window.render(S); };
 $("volume").addEventListener("input", (e) => { volumeDragging = true; $("volumeVal").textContent = e.target.value + "%"; });
 $("volume").addEventListener("change", (e) => { volumeDragging = false; send({ action: "set_volume", value: Number(e.target.value) / 100 }); });
-$("stopBtn").onclick = () => send({ action: "stop" });
-$("retryBtn").onclick = () => send({ action: "retry" });
-$("showForm").onclick = () => { $("meetingForm").hidden = false; $("mTitle").focus(); };
-$("cancelMeeting").onclick = () => { $("meetingForm").hidden = true; };
+$("manualToggle").onclick = () => { $("manualForm").hidden = false; $("manualToggle").hidden = true; $("mTitle").focus(); };
+$("cancelMeeting").onclick = () => { $("manualForm").hidden = true; $("manualToggle").hidden = false; };
 $("saveMeeting").onclick = () => {
   const title = $("mTitle").value.trim();
-  if (!title) { toast("미팅명을 적어 주세요"); $("mTitle").focus(); return; }
-  send({ action: "create_meeting", title, attendees: $("mAttendees").value });
-  $("mTitle").value = ""; $("mAttendees").value = ""; $("meetingForm").hidden = true;
+  if (!title) { $("mTitle").focus(); return; }
+  send({ action: "create_meeting", title, attendees: "" });
+  $("mTitle").value = ""; $("cancelMeeting").click();
 };
-$("mTitle").addEventListener("keydown", (e) => { if (e.key === "Enter") $("saveMeeting").click(); });
-$("mAttendees").addEventListener("keydown", (e) => { if (e.key === "Enter") $("saveMeeting").click(); });
+$("mTitle").addEventListener("keydown", (e) => { if (e.key === "Enter") $("saveMeeting").click(); if (e.key === "Escape") $("cancelMeeting").click(); });
 $("addRecipient").onclick = () => { const v = $("newRecipient").value.trim(); if (!v) return;
   send({ action: "add_recipient", email: v }); $("newRecipient").value = ""; };
 $("newRecipient").addEventListener("keydown", (e) => { if (e.key === "Enter") $("addRecipient").click(); });

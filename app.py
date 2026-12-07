@@ -22,6 +22,7 @@ from Foundation import NSObject
 from PyObjCTools import AppHelper
 
 from meetrec import appicon, audiodev, callmode, devices, dialogs, labels, maccal, output, output_switch, prefs
+from meetrec.display import meter as _meter, short_when as _short_when
 from meetrec.config import (
     CONFIG_PATH,
     CREDENTIALS_PATH,
@@ -151,7 +152,7 @@ class MeetingRecorderApp(rumps.App):
         self._rec_listen_uid: str | None = None   # 녹음 중 듣는 기기 (볼륨 조절 대상)
         self._console_mode = "inperson"            # 콘솔에 보이는 미팅 형태 (online/inperson)
         self._mode_manual = False                   # 사용자가 직접 고르면 True (자동 판단보다 우선)
-        self._mode_cache: tuple[float, str, str] = (0.0, "inperson", "")
+        self._mode_cache: tuple[float, str, str, str] = (0.0, "inperson", "", "")  # (시각, 형태, 이유, 짧은 근거)
         self._perm_cache: tuple[float, str] = (0.0, "unknown")
         self._perm_requesting = False
         self._volume_cache: tuple[float, float | None] = (0.0, None)
@@ -283,11 +284,38 @@ class MeetingRecorderApp(rumps.App):
             self.push_console()
 
     # ------------------------------------------------------------------ 녹음 중 감시 / 평소 소리 설정
+    def _detect_call_during_recording(self) -> None:
+        """녹음을 먼저 시작하고 화상회의에 들어간 경우: 화상회의 앱이 마이크를 쓰면 이 녹음을 비대면으로 바꾼다.
+        마이크는 녹음 도중에 바꾸지 않는다 (끊김 없이 계속 녹음)."""
+        job = self.job
+        if job is None or not audiodev.available():
+            return
+        info = job.data.get("recording") or {}
+        if info.get("mode") == "online":
+            return
+        try:
+            users = audiodev.mic_users()
+        except audiodev.AudioDevError:
+            return
+        own = {os.getpid()}
+        proc = getattr(self.recorder, "_proc", None)
+        if proc is not None:
+            own.add(proc.pid)
+        apps = callmode.call_apps(users, own)
+        if apps:
+            info["mode"] = "online"
+            info["mode_detected"] = ", ".join(apps)
+            job.save()
+            log.info("녹음 중 화상회의 감지 → 비대면으로 바꿈: %s", info["mode_detected"])
+            self.push_console()
+
     def _watch_recording(self) -> None:
         """녹음 중 2초마다: 오디오가 끊겼으면 다시 연결, 소리 출력이 바뀌었으면 녹음 경로로 다시 연결."""
         rec = self.recorder
         if rec is None:
             return
+        if self._tick_count % 10 == 0:
+            self._detect_call_during_recording()
         if rec.stalled_for > 4:
             if rec.restart_stream():
                 self._warning = None
@@ -492,7 +520,7 @@ class MeetingRecorderApp(rumps.App):
                 except audiodev.AudioDevError as e:
                     log.debug("마이크 사용 앱 확인 실패: %s", e)
             mode, reason = callmode.detect(users, {os.getpid()})
-            self._mode_cache = (now, mode, reason)
+            self._mode_cache = (now, mode, reason, callmode.short_reason(users, {os.getpid()}))
         return self._mode_cache[1], self._mode_cache[2]
 
     # ------------------------------------------------------------------ Dock
@@ -723,7 +751,7 @@ class MeetingRecorderApp(rumps.App):
     def _job_rows(self) -> list[dict]:
         def when(iso):
             try:
-                return datetime.fromisoformat(iso).astimezone().strftime("%m/%d %H:%M")
+                return _short_when(datetime.fromisoformat(iso).astimezone())
             except Exception:
                 return ""
 
@@ -808,6 +836,14 @@ class MeetingRecorderApp(rumps.App):
                 "elapsed": self.recorder.elapsed,
                 "started": datetime.fromisoformat(self.job.data["recording"]["started_at"]).strftime("%H:%M"),
             }
+            rinfo = self.job.data.get("recording") or {}
+            lv_sys, lv_mic = self.recorder.levels() if hasattr(self.recorder, "levels") else (0.0, 0.0)
+            recording.update(
+                mode=rinfo.get("mode") or "inperson",
+                mode_detected=rinfo.get("mode_detected") or "",
+                mic=(self._rec_audio or {}).get("input") or rinfo.get("mic") or "",
+                levels={"sys": _meter(lv_sys), "mic": _meter(lv_mic)},
+            )
         events = []
         now = datetime.now().astimezone()
         for m in self._events:
@@ -841,6 +877,7 @@ class MeetingRecorderApp(rumps.App):
             "mode": mode,
             "mode_auto": not self._mode_manual and not self.recorder,
             "mode_reason": mode_reason,
+            "mode_hint": self._mode_cache[3] if not self._mode_manual and not self.recorder else "",
             "warning": self._warning,
             "volume": self._listen_volume() if self.recorder else None,
             "audio": {
@@ -884,6 +921,9 @@ class MeetingRecorderApp(rumps.App):
 
     def _handle_console(self, msg: dict) -> None:
         action = msg.get("action")
+        if action == "js_error":
+            log.warning("콘솔 화면 오류: %s (줄 %s)", msg.get("message"), msg.get("line"))
+            return
         log.info("콘솔: %s", action)
         if action == "ready":
             pass
@@ -1159,7 +1199,8 @@ class MeetingRecorderApp(rumps.App):
         self.recorder, self.job = rec, job
         self.title = f"{ICON_REC} 00:00"
         self.refresh()
-        log.info("녹음 시작: %s → %s", meeting["title"] if meeting else "(일정 확인 중)", ", ".join(job.data["recipients"]))
+        log.info("녹음 시작: %s → %s (%s 미팅, 마이크 %s)", meeting["title"] if meeting else "(일정 확인 중)",
+                 ", ".join(job.data["recipients"]), callmode.MODE_LABEL.get(mode, mode), self._rec_audio.get("input") or "-")
         if meeting:
             notify("녹음 중", meeting["title"])
         else:

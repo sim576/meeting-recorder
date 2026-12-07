@@ -36,18 +36,35 @@ def call_app_name(bundle: str) -> str | None:
     return None
 
 
-def detect(mic_users: list[dict] | None, own_pids: set[int] | None = None) -> tuple[str, str]:
-    """(미팅 형태, 이유 문장). mic_users: [{"pid", "bundle"}] (마이크를 쓰는 프로세스)."""
+def call_apps(mic_users: list[dict] | None, own_pids: set[int] | None = None) -> list[str] | None:
+    """지금 마이크를 쓰는 화상회의 앱 이름들. 확인할 수 없으면 None."""
     if mic_users is None:
-        return "inperson", "화상회의 여부를 확인할 수 없어 대면으로 골랐어요"
+        return None
     own = own_pids or set()
-    apps = []
+    apps: list[str] = []
     for u in mic_users:
         if u.get("pid") in own:
             continue
         name = call_app_name(u.get("bundle", ""))
         if name and name not in apps:
             apps.append(name)
+    return apps
+
+
+def detect(mic_users: list[dict] | None, own_pids: set[int] | None = None) -> tuple[str, str]:
+    """(미팅 형태, 이유 문장). mic_users: [{"pid", "bundle"}] (마이크를 쓰는 프로세스)."""
+    apps = call_apps(mic_users, own_pids)
+    if apps is None:
+        return "inperson", "화상회의 여부를 확인할 수 없어 대면으로 골랐어요"
     if apps:
         return "online", f"{', '.join(apps)}이(가) 마이크를 쓰고 있어 비대면으로 골랐어요"
-    return "inperson", "화상회의(Google Meet·Teams)가 켜져 있지 않아 대면으로 골랐어요"
+    return "inperson", "화상회의(Google Meet·Teams·Zoom)가 켜져 있지 않아 대면으로 골랐어요"
+
+
+def short_reason(mic_users: list[dict] | None, own_pids: set[int] | None = None) -> str:
+    """콘솔에 짧게 보일 판단 근거: 'Google Meet (Chrome) 켜짐' / '화상회의 없음'."""
+    apps = call_apps(mic_users, own_pids)
+    if apps is None:
+        return "확인 불가"
+    short = list(dict.fromkeys(a.split(" (")[0] for a in apps))  # 'Google Meet (Chrome)' → 'Google Meet'
+    return f"{', '.join(short)} 켜짐" if short else "화상회의 없음"

@@ -26,3 +26,17 @@ def test_other_mic_apps_and_own_process_ignored():
     assert detect([{"pid": 99, "bundle": "com.google.Chrome.helper"}], own_pids={99})[0] == "inperson"
     assert detect([{"pid": 20, "bundle": "com.apple.SpeechRecognitionCore"}])[0] == "inperson"
     assert detect([{"pid": 21, "bundle": "org.python.python"}])[0] == "inperson"
+
+
+def test_call_apps_and_short_reason():
+    from meetrec.callmode import call_apps, short_reason
+
+    users = [{"pid": 10, "bundle": "com.google.Chrome.helper"}, {"pid": 11, "bundle": "us.zoom.xos"},
+             {"pid": 12, "bundle": "com.google.Chrome.helper.renderer"}]
+    assert call_apps(users) == ["Google Meet (Chrome)", "Zoom"]  # 같은 앱은 한 번만
+    assert call_apps(None) is None
+    # 녹음 중: 우리 앱과 녹음 도우미(자식 프로세스)는 빼고 판단
+    assert call_apps([{"pid": 50, "bundle": ""}], own_pids={50}) == []
+    assert short_reason(users) == "Google Meet, Zoom 켜짐"
+    assert short_reason([]) == "화상회의 없음"
+    assert short_reason(None) == "확인 불가"

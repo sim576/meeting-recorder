@@ -59,12 +59,12 @@ class ConsoleWindow:
             NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
         )
         self.window = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
-            NSMakeRect(0, 0, 860, 780), style, NSBackingStoreBuffered, False
+            NSMakeRect(0, 0, 560, 640), style, NSBackingStoreBuffered, False
         )
         self.window.setTitle_("미팅 녹취")
         self.window.setReleasedWhenClosed_(False)  # 닫으면 숨기기만
-        self.window.setMinSize_(NSMakeSize(640, 560))
-        self.window.setFrameAutosaveName_("MeetingRecorderConsole")
+        self.window.setMinSize_(NSMakeSize(440, 420))
+        self.window.setFrameAutosaveName_("MeetingRecorderConsole2")  # 간결한 화면(2026-12)부터 새 크기로 시작
         self.window.center()
 
         controller = WKUserContentController.alloc().init()

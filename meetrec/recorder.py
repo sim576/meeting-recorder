@@ -105,6 +105,7 @@ class Recorder:
         self.frames_written = 0
         self.system_peak = 0.0
         self.mic_peak = 0.0
+        self._recent = [0.0, 0.0]  # 마지막으로 levels()를 부른 뒤의 (시스템, 마이크) 최대 크기
         self.overflows = 0
         self.started_at: float | None = None
         self._q: queue.Queue = queue.Queue()
@@ -127,6 +128,12 @@ class Recorder:
     def stalled_for(self) -> float:
         """마지막으로 오디오가 들어온 뒤 지난 시간(초). 기기가 끊기면 늘어난다."""
         return time.monotonic() - self.last_audio
+
+    def levels(self) -> tuple[float, float]:
+        """지난번 호출 뒤의 (시스템 소리, 마이크) 최대 크기 (콘솔 소리 표시용)."""
+        sys_now, mic_now = self._recent
+        self._recent = [0.0, 0.0]
+        return sys_now, mic_now
 
     def _open_stream(self, dev: dict) -> None:
         self._stream = sd.InputStream(
@@ -182,9 +189,13 @@ class Recorder:
                 if block is None:
                     break
                 if self._sys_idx:
-                    self.system_peak = max(self.system_peak, float(np.abs(block[:, self._sys_idx]).max()))
+                    sp = float(np.abs(block[:, self._sys_idx]).max())
+                    self.system_peak = max(self.system_peak, sp)
+                    self._recent[0] = max(self._recent[0], sp)
                 if self._mic_idx:
-                    self.mic_peak = max(self.mic_peak, float(np.abs(block[:, self._mic_idx]).max()))
+                    mp = float(np.abs(block[:, self._mic_idx]).max())
+                    self.mic_peak = max(self.mic_peak, mp)
+                    self._recent[1] = max(self._recent[1], mp)
                 mono = np.clip(self._mix(block), -1.0, 1.0)
                 pcm = (mono * 32767.0).astype("<i2")
                 self._file.write(pcm.tobytes())

@@ -57,6 +57,7 @@ class TapRecorder:
         self._error = ""
         self._last_frames = -1
         self._peak_base = (0.0, 0.0)  # 다시 연결하기 전까지의 최댓값
+        self._now = (0.0, 0.0, 0.0)   # (시스템, 마이크, 받은 시각): 최근 1초 소리 크기 (콘솔 표시용)
 
     # ---------------------------------------------------------------- 하위 프로세스
     def _spawn(self) -> None:
@@ -97,6 +98,8 @@ class TapRecorder:
             if "sys_peak" in ev:
                 self.system_peak = max(self._peak_base[0], float(ev["sys_peak"]))
                 self.mic_peak = max(self._peak_base[1], float(ev["mic_peak"]))
+            if "sys_now" in ev:
+                self._now = (float(ev["sys_now"]), float(ev["mic_now"]), time.monotonic())
             frames = ev.get("frames")
             if frames is not None and frames != self._last_frames:
                 self._last_frames = frames
@@ -137,6 +140,13 @@ class TapRecorder:
     @property
     def frames_written(self) -> int:
         return self.out_path.stat().st_size // 2 if self.out_path.exists() else 0
+
+    def levels(self) -> tuple[float, float]:
+        """최근 1초의 (시스템 소리, 마이크) 최대 크기. 도우미 보고가 끊겼으면 0."""
+        sys_now, mic_now, at = self._now
+        if time.monotonic() - at > 3.0:
+            return 0.0, 0.0
+        return sys_now, mic_now
 
     @property
     def stalled_for(self) -> float:
