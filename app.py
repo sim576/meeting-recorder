@@ -165,6 +165,7 @@ class MeetingRecorderApp(rumps.App):
         self._preselect_pending = False
         self._warning: str | None = None           # 콘솔 상단 경고
         self._stall_notified = False
+        self._silent_notified = False
         rumps.events.on_sleep.register(lambda: self._on_sleep())
         rumps.events.on_wake.register(lambda: AppHelper.callAfter(self._on_wake))
         self._asleep = False
@@ -325,7 +326,14 @@ class MeetingRecorderApp(rumps.App):
         if rec.stalled_for > 4:
             if rec.restart_stream():
                 self._warning = None
-                if not self._stall_notified:
+                if getattr(rec, "restarts_without_audio", 0) >= 3:
+                    # 다시 연결해도 소리가 전혀 안 들어옴: '계속됩니다'가 아니라 녹음이 안 되고 있다고 알린다
+                    self._warning = "녹음에 소리가 들어오지 않고 있어요. 녹음을 종료하고 다시 시작해 주세요."
+                    if not self._silent_notified:
+                        log.warning("녹음 도우미를 %d번 다시 시작해도 소리가 들어오지 않음", rec.restarts_without_audio)
+                        notify("미팅 녹취", "녹음에 소리가 들어오지 않고 있어요. 녹음을 종료하고 다시 시작해 주세요.")
+                        self._silent_notified = True
+                elif not self._stall_notified and getattr(rec, "got_audio", True):
                     notify("미팅 녹취", "녹음이 잠깐 끊겨 다시 연결했어요. 녹음은 계속됩니다.")
                     self._stall_notified = True
             else:
@@ -1300,6 +1308,7 @@ class MeetingRecorderApp(rumps.App):
         self.recorder, self.job = None, None
         self._warning = None
         self._stall_notified = False
+        self._silent_notified = False
         if rec is None or job is None:
             return
         try:

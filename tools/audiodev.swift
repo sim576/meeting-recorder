@@ -368,12 +368,14 @@ final class TapRecorder {
         var status = AudioHardwareCreateProcessTap(tapDesc, &tapID)
         guard status == noErr else { throw Fail("시스템 오디오 탭을 만들지 못했습니다 (OSStatus \(status))", code: "tap_failed") }
         // 2) 마이크 + 탭을 묶은 이 프로세스 전용 통합 기기 (시계는 마이크 기준, 탭은 드리프트 보정)
+        //    tapautostart는 0: 1이면 맥에서 소리가 나기 전까지 탭이 시작되지 않고 마이크까지 멈춘다
+        //    (대면 미팅이 무음으로 녹음됨). 0이면 AudioDeviceStart 즉시 마이크가 돌고, 탭은 조용할 땐 무음을 준다.
         let desc: [String: Any] = [
             "name": "MeetingRec Capture",
             "uid": UUID().uuidString,
             "private": 1,
             "stacked": 0,
-            "tapautostart": 1,
+            "tapautostart": 0,
             "master": micUID,
             "clock": micUID,
             "subdevices": [["uid": micUID, "drift": 0]],

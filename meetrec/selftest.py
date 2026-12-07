@@ -3,6 +3,10 @@
   MeetingRecorder.app/Contents/MacOS/MeetingRecorder --selftest <결과.json>
 
 라이브러리 불러오기, 오디오 도우미, 압축·변환(afconvert), GPU(mlx), 받아쓰기(모델이 이미 받아져 있으면)까지 확인한다.
+
+녹음 점검(권한이 있는 앱으로 실행해야 함, 마이크·시스템 소리가 실제로 들어오는지):
+
+  open -n -W -a MeetingRecorder.app --args --selftest <결과.json> --record-check 6 [--play]
 """
 
 from __future__ import annotations
@@ -100,7 +104,67 @@ def run(out_path: Path) -> dict:
     return r
 
 
+def record_check(seconds: float, mic: str = "BuiltInMicrophoneDevice", play: bool = False) -> dict:
+    """녹음 도우미(record)를 몇 초 돌려 프레임이 쌓이는지, 소리 크기가 얼마인지 본다.
+    play=True면 중간에 시스템 소리를 한 번 내서 시스템 소리 녹음도 확인한다."""
+    import signal
+    import threading
+
+    from . import audiodev
+
+    b = audiodev.binary()
+    if b is None:
+        raise RuntimeError("오디오 도우미가 없습니다")
+    out = Path(tempfile.mkdtemp()) / "check.pcm"
+    t0 = time.monotonic()
+    p = subprocess.Popen([str(b), "record", "--out", str(out), "--mic", mic], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    events: list[dict] = []
+
+    def read():
+        for line in p.stdout:
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ev["t"] = round(time.monotonic() - t0, 2)
+            events.append(ev)
+
+    th = threading.Thread(target=read, daemon=True)
+    th.start()
+    if play:
+        time.sleep(seconds / 2)
+        subprocess.run(["/usr/bin/afplay", "/System/Library/Sounds/Ping.aiff"], check=False)
+        time.sleep(max(0.0, seconds / 2 - 1))
+    else:
+        time.sleep(seconds)
+    p.send_signal(signal.SIGTERM)
+    p.wait(timeout=10)
+    th.join(timeout=5)
+    last = events[-1] if events else {}
+    first_audio = next((e["t"] for e in events if (e.get("frames") or 0) > 0), None)
+    return {
+        "mic": mic, "seconds": seconds, "played_sound": play,
+        "frames": last.get("frames", 0), "file_bytes": out.stat().st_size if out.exists() else 0,
+        "first_audio_at": first_audio, "layout": last.get("layout"),
+        "sys_peak": last.get("sys_peak"), "mic_peak": last.get("mic_peak"),
+        "error": next((e.get("error") for e in events if "error" in e), None),
+        "events": len(events),
+    }
+
+
 def main(argv: list[str]) -> int:
     i = argv.index("--selftest")
     out = Path(argv[i + 1]) if len(argv) > i + 1 else Path.home() / "meetrec-selftest.json"
+    if "--record-check" in argv:
+        j = argv.index("--record-check")
+        seconds = float(argv[j + 1]) if len(argv) > j + 1 and not argv[j + 1].startswith("--") else 6.0
+        mic = argv[argv.index("--mic") + 1] if "--mic" in argv else "BuiltInMicrophoneDevice"
+        r: dict = {}
+        _check(r, "record", lambda: record_check(seconds, mic, play="--play" in argv))
+        rec = r["record"].get("detail") if r["record"].get("ok") else None
+        r["ok"] = bool(rec and rec["frames"] > 0)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
+        return 0 if r["ok"] else 1
     return 0 if run(out).get("ok") else 1

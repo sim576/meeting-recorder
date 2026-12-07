@@ -47,6 +47,8 @@ class TapRecorder:
         self.mic_peak = 0.0
         self.overflows = 0
         self.restarts = 0
+        self.restarts_without_audio = 0  # 소리가 한 번도 안 들어온 채 연달아 다시 시작한 횟수
+        self.got_audio = False           # 이번 녹음에서 소리(프레임)가 한 번이라도 들어왔는지
         self._sys_idx = [0, 1]  # audio_check 표시용 (시스템·마이크 채널이 있음)
         self._mic_idx = [2]
         self.started_at: float | None = None
@@ -104,6 +106,9 @@ class TapRecorder:
             if frames is not None and frames != self._last_frames:
                 self._last_frames = frames
                 self.last_audio = time.monotonic()
+                if frames > 0:
+                    self.restarts_without_audio = 0
+                    self.got_audio = True
             if ev.get("event") == "started":
                 self.last_audio = time.monotonic()
                 self._started.set()
@@ -174,6 +179,7 @@ class TapRecorder:
                 self.mic_uid = self.fallback_mic_uid
                 self._spawn()
             self.restarts += 1
+            self.restarts_without_audio += 1
             log.warning("녹음 도우미가 %.0f초 동안 멈춰 다시 시작함 (%d번째)", gap, self.restarts)
             return True
         except Exception:
