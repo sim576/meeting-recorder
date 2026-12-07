@@ -129,6 +129,8 @@
   </section>
 
   <div class="warning" id="warning" hidden></div>
+  <div class="warning" id="permWarn" hidden>⚠️ '시스템 오디오 녹음' 권한이 꺼져 있어 화상회의 상대방 소리가 녹음되지 않아요.
+    <button class="link" data-open="audio_permission">설정 열기</button> → '화면 및 시스템 오디오 녹음'에서 '미팅 녹취'를 켜 주세요.</div>
 
   <!-- 새 녹음: 미팅 선택 -->
   <section class="card" id="newCard">
@@ -171,15 +173,20 @@
     <div class="note" id="audioNote"></div>
   </section>
 
-  <!-- 받는 사람 + 라벨 -->
+  <!-- 결과 받는 곳: 내 맥 폴더 / Gmail -->
   <section class="card">
-    <h2 id="recipTitle">결과를 받을 메일</h2>
-    <div class="chips" id="recipients"></div>
-    <div class="add">
-      <input type="email" id="newRecipient" placeholder="다른 메일 주소 추가">
-      <button id="addRecipient">추가</button>
+    <h2 id="recipTitle">결과 받는 곳</h2>
+    <div id="folderRow" class="row" hidden>📁 <span id="folderPath"></span>
+      <button class="link" data-open="output">폴더 열기</button></div>
+    <div id="mailBox" hidden>
+      <div class="chips" id="recipients"></div>
+      <div class="add">
+        <input type="email" id="newRecipient" placeholder="다른 메일 주소 추가">
+        <button id="addRecipient">추가</button>
+      </div>
+      <div class="labels-preview"><span class="muted">붙을 라벨</span> <span id="labelPreview"></span></div>
     </div>
-    <div class="labels-preview"><span class="muted">붙을 라벨</span> <span id="labelPreview"></span></div>
+    <div class="muted" id="deliveryNote" style="font-size:12px; margin-top:8px"></div>
   </section>
 
   <!-- 최근 작업 -->
@@ -272,8 +279,14 @@ window.render = function (state) {
     : `직접 고른 형태예요 · <button class="link" data-automode="1">자동으로 되돌리기</button>`;
   renderAudio(state.audio, rec);
 
-  // 받는 사람
-  $("recipTitle").textContent = rec ? "이번 녹음 결과를 받을 메일" : "결과를 받을 메일";
+  // 결과 받는 곳
+  const toFolder = (state.delivery || []).includes("folder"), toMail = (state.delivery || []).includes("gmail");
+  $("folderRow").hidden = !toFolder; $("mailBox").hidden = !toMail;
+  $("folderPath").textContent = (state.output_dir || "").replace(/^\/Users\/[^/]+/, "~");
+  $("recipTitle").textContent = rec ? "이번 녹음 결과 받는 곳" : "결과 받는 곳";
+  $("deliveryNote").textContent = toMail && !toFolder ? "녹음 파일과 전사문을 메일로 보내고, 맥에서는 지워요."
+    : toMail ? "내 맥 폴더에 저장하고 메일로도 보내요."
+    : "녹음 파일과 전사문을 내 맥 폴더에 저장해요. 메일로도 받으려면 아래 'Gmail로도 받기'를 연결하세요.";
   const r = state.recipients;
   setHTML("recipients", r.known.length ? r.known.map((e) => {
     const on = r.selected.includes(e);
@@ -307,13 +320,17 @@ window.render = function (state) {
       <td class="dur">${esc(j.duration)}</td>
       ${showLabels ? `<td>${labelTags(j.labels)}</td>` : ""}
       <td class="muted">${(j.recipients || []).map(esc).join("<br>")}</td>
-      <td><span class="status ${j.tone}">${esc(j.status)}</span>${j.link ? ` <button class="link" data-url="${esc(j.link)}">메일 보기</button>` : ""}
+      <td><span class="status ${j.tone}">${esc(j.status)}</span>${j.link ? ` <button class="link" data-url="${esc(j.link)}">메일 보기</button>` : ""}${j.folder ? ` <button class="link" data-path="${esc(j.folder)}">폴더 열기</button>` : ""}
         ${j.error ? `<div class="err">${esc(j.error)}</div>` : ""}</td></tr>`).join("") + `</tbody></table>`
     : `<div class="empty">아직 녹음한 미팅이 없어요.</div>`);
 
   // 계정
-  $("account").textContent = state.google ? `Google 계정: ${state.account}` : "Google 계정이 연결되지 않았어요";
-  $("googleBtn").textContent = state.google ? "다시 연결" : "Google 계정 연결";
+  $("account").textContent = state.google ? `Gmail: ${state.account}` : "Google 로그인 없이 사용 중";
+  $("googleBtn").textContent = state.google ? "Gmail 다시 연결" : "Gmail로도 받기 (선택)";
+
+  // 시스템 오디오 녹음 권한 (BlackHole 없는 녹음)
+  const perm = state.capture === "tap" ? state.capture_permission : "granted";
+  $("permWarn").hidden = perm !== "denied";
 };
 
 function renderAudio(a, rec) {
@@ -326,12 +343,31 @@ function renderAudio(a, rec) {
     const el = $(id); if (document.activeElement !== el && el.value !== val) el.value = val;
     el.disabled = !!rec;
   }
+  const tap = S && S.capture === "tap";
+  $("outSel").parentElement.hidden = tap;
+  if (tap) {
+    $("audioInfo").textContent = (rec && a.in_use ? `이번 녹음 마이크: ${a.in_use.input || "-"} · ` : "") +
+      "소리는 지금 쓰는 스피커·이어폰으로 그대로 나오고 볼륨 키도 그대로 돼요. 맥에서 나는 소리(화상회의 상대방)와 마이크를 함께 녹음해요.";
+    $("audioNote").textContent = rec ? "" : (a.notes || []).filter((n) => n.includes("마이크")).join(" · ");
+    return;
+  }
   $("audioInfo").textContent = rec && a.in_use
     ? `이번 녹음: 마이크 ${a.in_use.input || "-"} · 듣는 기기 ${a.in_use.output || "-"} (바꾸면 다음 녹음부터 적용돼요)`
     : (S && S.mode === "inperson"
         ? "대면 미팅에서 마지막으로 고른 기기를 기억해요. 회의실 목소리는 맥북 마이크가 잘 잡아요."
         : "비대면 미팅에서 마지막으로 고른 기기를 기억해요.") + " 그 기기가 연결돼 있지 않으면 맥북 마이크·스피커를 써요.";
   $("audioNote").textContent = rec ? "" : (a.notes || []).join(" · ");
+}
+
+function consoleMeetingsHTML(ms, opt) {
+  let html = "";
+  if (ms.console.length) {
+    html += `<div class="group-title">콘솔에서 만든 미팅</div>`;
+    html += ms.console.map((m) => opt(m, `<span class="time">${esc(m.created)}</span>
+      <span class="title">${esc(m.title)}</span><span class="meta">${m.attendees.length ? m.attendees.length + "명" : "참석자 없음"}</span>
+      ${labelTags(m.labels)}<button class="x link" title="지우기" data-delete="${esc(m.id)}">지우기</button>`)).join("");
+  }
+  return html;
 }
 
 function findMeeting(key) {
@@ -345,16 +381,18 @@ function renderMeetings(ms) {
       <input type="radio" name="meeting" ${selected === m.key ? "checked" : ""}>${body}</label>`;
   let html = opt({ key: "auto" }, `<span class="title">자동 <span class="muted" style="font-weight:400">— 지금 캘린더 일정을 찾고, 없으면 미팅명을 물어봐요</span></span>`);
   html += `<div class="group-title">오늘 캘린더 ${ms.events_note ? "· " + esc(ms.events_note) : ""}</div>`;
+  const cal = S && S.calendar;
+  if (cal && cal.source === "none") {
+    html += `<div class="muted" style="padding:4px 2px">맥 '캘린더' 앱의 일정을 가져올 수 있어요. 구글 캘린더는 시스템 설정 → 인터넷 계정에서 Google을 추가하면 함께 나와요.
+      <button class="link" data-calendar="1">${cal.mac_status === "denied" ? "캘린더 접근 허용하기" : "📅 캘린더 연결"}</button></div>`;
+    setHTML("meetingOptions", html + consoleMeetingsHTML(ms, opt));
+    return;
+  }
   html += ms.events.length ? ms.events.map((m) => opt(m, `<span class="time">${esc(m.time)}</span>
       <span class="title">${esc(m.title)}</span>${m.now ? `<span class="tag now">진행 중</span>` : ""}
       <span class="meta">${m.attendees}명</span>${labelTags(m.labels)}`)).join("")
     : `<div class="muted" style="padding:4px 2px">남은 일정이 없어요</div>`;
-  if (ms.console.length) {
-    html += `<div class="group-title">콘솔에서 만든 미팅</div>`;
-    html += ms.console.map((m) => opt(m, `<span class="time">${esc(m.created)}</span>
-      <span class="title">${esc(m.title)}</span><span class="meta">${m.attendees.length ? m.attendees.length + "명" : "참석자 없음"}</span>
-      ${labelTags(m.labels)}<button class="x link" title="지우기" data-delete="${esc(m.id)}">지우기</button>`)).join("");
-  }
+  html += consoleMeetingsHTML(ms, opt);
   setHTML("meetingOptions", html);
 }
 
@@ -376,6 +414,8 @@ document.addEventListener("click", (e) => {
     if (S) window.render(S); return; }
   const modeBtn = t.closest(".mode[data-mode]"); if (modeBtn) { send({ action: "set_mode", mode: modeBtn.dataset.mode }); return; }
   if (t.closest("[data-automode]")) { send({ action: "auto_mode" }); return; }
+  if (t.closest("[data-calendar]")) { send({ action: "connect_calendar" }); return; }
+  const pth = t.closest("[data-path]"); if (pth) { send({ action: "open_path", path: pth.dataset.path }); return; }
   const url = t.closest("[data-url]"); if (url) { send({ action: "open_url", url: url.dataset.url }); return; }
   const open = t.closest("[data-open]"); if (open) { send({ action: "open", what: open.dataset.open }); return; }
 });

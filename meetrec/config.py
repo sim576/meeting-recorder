@@ -31,7 +31,10 @@ _EXTRA_PATHS = ["/opt/homebrew/bin", "/usr/local/bin"]
 
 DEFAULTS: dict = {
     "my_email": "",
-    "internal_domains": ["pickycorp.com"],
+    "internal_domains": [],  # 하위 라벨(per_client)을 켤 때 '내부'로 볼 회사 도메인 (내 메일 도메인은 자동 포함)
+    "delivery": "auto",  # auto: Google 연결했으면 Gmail, 아니면 내 맥 폴더 | folder | gmail | both
+    "output_dir": "~/Documents/미팅녹취",
+    "capture": "auto",  # auto: macOS 14.2+는 BlackHole 없이 녹음 | blackhole
     "input_device": "MeetingRec Input",
     "output_switch": {"enabled": True, "recording_output": "MeetingRec Output"},
     "min_duration_sec": 30,  # 이보다 짧은 녹음은 발송하지 않고 파일·기록 모두 지움
@@ -72,7 +75,7 @@ DEFAULTS: dict = {
         "per_client": False,  # False: '미팅녹취' 라벨 하나만 / True: 미팅녹취/고객사명 하위 라벨도
     },
     "domain_labels": {},
-    "calendar": {"calendar_ids": ["primary"], "lookahead_minutes": 10},
+    "calendar": {"source": "auto", "calendar_ids": ["primary"], "lookahead_minutes": 10},
     "retry_delays_sec": [60, 300, 900],  # 자동 재시도는 이 개수(3번)까지만. 그 뒤엔 앱을 열거나 '다시 시도'를 누를 때
 }
 

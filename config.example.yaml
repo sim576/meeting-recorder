@@ -1,7 +1,13 @@
 # 미팅 녹취 앱 설정
 # 수정 후 저장하면 다음 녹음/처리부터 반영됩니다. (단축키 변경만 앱 재시작 필요)
 
-# 기본으로 결과를 받을 메일. 비워 두면 연결한 Google 계정 주소. (콘솔에서 녹음마다 고를 수 있어요)
+# 결과(녹음 파일·전사문) 받는 곳
+#   auto   : Google 계정을 연결했으면 Gmail, 아니면 내 맥 폴더 (기본)
+#   folder : 내 맥 폴더에만 저장 / gmail : Gmail로만 / both : 둘 다
+delivery: auto
+output_dir: "~/Documents/미팅녹취"
+
+# Gmail로 받을 때 기본 받는 메일. 비워 두면 연결한 Google 계정 주소. (콘솔에서 녹음마다 고를 수 있어요)
 my_email: ""
 
 # Gmail 라벨. 보낸 메일에는 이 라벨 하나만 붙습니다 → Gmail 왼쪽 라벨 목록에서 한곳에 모아 보기.
@@ -9,20 +15,26 @@ labels:
   root: 미팅녹취
   per_client: false   # true로 바꾸면 참석자 메일 도메인으로 '미팅녹취/고객사명' 하위 라벨도 함께 붙여요
 
-# 이보다 짧은 녹음(초)은 메일로 보내지 않고 파일과 기록을 모두 지웁니다.
+# 이보다 짧은 녹음(초)은 저장·발송하지 않고 파일과 기록을 모두 지웁니다.
 min_duration_sec: 30
 
+# 녹음 방식
+#   auto      : macOS 14.2 이상이면 BlackHole 없이 '맥에서 나는 소리 + 마이크'를 녹음 (볼륨 키 그대로, 출력 기기 안 바꿈)
+#   blackhole : 예전 방식 (BlackHole 설치 필요). macOS 14.2 미만에서는 auto여도 이 방식을 씁니다.
+capture: auto
+mic_device: ""                        # 비우면 맥북 내장 마이크. USB 마이크를 쓰려면 이름 일부 (예: "Yeti")
+
+# ── 아래는 BlackHole 방식(capture: blackhole)에서만 쓰는 설정 ──
 # 녹음용 오디오 기기. auto_devices가 true면 앱이 녹음 시작 때마다 아래 이름으로 기기를 만들고 맞춥니다.
 #  - 통합 기기:     BlackHole(채널 1,2) + 마이크(채널 3)
 #  - 다중 출력 기기: 지금 쓰는 출력(스피커·이어폰·에어팟) + BlackHole → 녹음하는 동안만 사용
 auto_devices: true
-mic_device: ""                        # 비우면 맥북 내장 마이크. USB 마이크를 쓰려면 이름 일부 (예: "Yeti")
 input_device: MeetingRec Input        # 통합 기기 이름
 output_switch:
   enabled: true                       # 녹음 중에만 출력을 다중 출력 기기로 바꾸고 끝나면 원래대로
   recording_output: MeetingRec Output # 다중 출력 기기 이름
 
-# 통합 기기 안에서 채널 번호 (1부터). 자동으로 만든 기기라면 기본값 그대로 두면 됩니다.
+# 통합 기기 안에서 채널 번호 (1부터). 자동으로 만든 기기라면 기본값 그대로 두면 됩니다. gain은 두 방식 모두 사용.
 mix:
   system_channels: [1, 2]   # BlackHole (상대방 소리)
   mic_channels: [3]         # 마이크 (내 목소리)
@@ -47,8 +59,10 @@ whisper:
 mail:
   max_attachment_mb: 18     # 한 통의 첨부 합계 상한. 넘으면 오디오를 나눠 여러 통으로 보냅니다.
 
+# 일정 가져오기: auto(Google 연결 → 맥 '캘린더' 앱 → 없으면 미팅명 직접 입력) | google | mac
 calendar:
-  calendar_ids: [primary]
+  source: auto
+  calendar_ids: [primary]   # Google 연결 시 읽을 캘린더
   lookahead_minutes: 10     # 10분 안에 시작하는 일정도 '현재 일정'으로 봅니다
 
 # 실패하면 자동으로 다시 시도하는 간격(초). 적힌 개수(3번)만 다시 시도하고 멈춥니다.

@@ -18,7 +18,7 @@ if [ "$(uname -m)" != "arm64" ]; then
   exit 1
 fi
 
-step "1/6 Homebrew 패키지 확인 (python@3.12, ffmpeg, switchaudio-osx, BlackHole)"
+step "1/6 Homebrew 패키지 확인 (python@3.12, ffmpeg)"
 if ! command -v brew >/dev/null 2>&1; then
   echo "Homebrew가 필요합니다. 터미널에서 아래를 실행한 뒤 다시 설치해 주세요:" >&2
   echo '  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"' >&2
@@ -29,17 +29,24 @@ if ! command -v swiftc >/dev/null 2>&1; then
   xcode-select --install >/dev/null 2>&1 || true
   exit 1
 fi
-for pkg in python@3.12 ffmpeg switchaudio-osx; do
+for pkg in python@3.12 ffmpeg; do
   brew list --versions "$pkg" >/dev/null 2>&1 || brew install "$pkg"
 done
 PY="$(brew --prefix python@3.12)/bin/python3.12"
-if ! brew list --cask blackhole-2ch >/dev/null 2>&1; then
-  echo "BlackHole(상대방 목소리를 녹음하는 가상 오디오 장치)을 설치합니다. 맥 비밀번호를 물으면 여기 터미널에 입력하세요."
-  brew install --cask blackhole-2ch
-fi
-if ! system_profiler SPAudioDataType 2>/dev/null | grep -qi blackhole; then
-  echo "BlackHole을 인식시키려고 오디오 시스템을 다시 시작합니다 (소리가 1~2초 끊겼다 돌아와요). 비밀번호를 물으면 입력하세요."
-  sudo killall coreaudiod || echo "⚠️  오디오 시스템을 다시 시작하지 못했어요. 설치가 끝나면 맥을 재시동해 주세요."
+# macOS 14.2 이상은 BlackHole 없이 시스템 소리를 녹음한다. 그보다 낮을 때만 BlackHole을 설치.
+OSV="$(sw_vers -productVersion)"; OS_MAJOR="${OSV%%.*}"; OS_MINOR="$(echo "$OSV" | cut -d. -f2)"
+if [ "$OS_MAJOR" -lt 14 ] || { [ "$OS_MAJOR" -eq 14 ] && [ "${OS_MINOR:-0}" -lt 2 ]; }; then
+  brew list --versions switchaudio-osx >/dev/null 2>&1 || brew install switchaudio-osx
+  if ! brew list --cask blackhole-2ch >/dev/null 2>&1; then
+    echo "이 macOS($OSV)에서는 BlackHole(상대방 목소리를 녹음하는 가상 오디오 장치)이 필요해 설치합니다. 맥 비밀번호를 물으면 여기 터미널에 입력하세요."
+    brew install --cask blackhole-2ch
+  fi
+  if ! system_profiler SPAudioDataType 2>/dev/null | grep -qi blackhole; then
+    echo "BlackHole을 인식시키려고 오디오 시스템을 다시 시작합니다 (소리가 1~2초 끊겼다 돌아와요). 비밀번호를 물으면 입력하세요."
+    sudo killall coreaudiod || echo "⚠️  오디오 시스템을 다시 시작하지 못했어요. 설치가 끝나면 맥을 재시동해 주세요."
+  fi
+else
+  echo "macOS $OSV: BlackHole 없이 녹음합니다 (처음 녹음 때 '시스템 오디오 녹음' 권한을 한 번 허용해 주세요)."
 fi
 
 step "2/6 앱 파일 복사 → $RUNTIME/src"

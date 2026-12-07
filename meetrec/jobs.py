@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from . import audio, labels, mailer, proc, transcribe
+from . import audio, labels, mailer, output, proc, transcribe
 from .config import HISTORY_PATH, JOBS_DIR, LEARNED_LABELS_PATH, load_config
 from .gcal import manual_meeting
 from .google_auth import AuthRequired, get_credentials, gmail_service
@@ -37,7 +37,7 @@ PROCESSABLE = ("recorded", "compressed", "transcribed", "sent")
 STEP_LABEL = {
     "recorded": "압축 중",
     "compressed": "전사 중",
-    "transcribed": "메일 발송 중",
+    "transcribed": "저장·발송 중",
     "sent": "정리 중",
 }
 
@@ -278,7 +278,7 @@ class Worker(threading.Thread):
                 elif job.status == "compressed":
                     self._transcribe(job, cfg)
                 elif job.status == "transcribed":
-                    self._send(job, cfg)
+                    self._deliver(job, cfg)
                 elif job.status == "sent":
                     self._cleanup(job)
                     return
@@ -359,6 +359,29 @@ class Worker(threading.Thread):
             for name in (PCM, WAV16K):
                 job.file(name).unlink(missing_ok=True)
 
+    def _write_transcript(self, job: Job) -> str:
+        """전사문 파일(미팅 정보 + 받아쓰기)을 만들고 받아쓰기 본문을 돌려준다."""
+        segments = json.loads(job.file(SEGMENTS).read_text(encoding="utf-8"))
+        transcript_text = transcribe.segments_to_text(segments)
+        header = mailer.meeting_info_text(job.data, [])
+        job.file(TRANSCRIPT).write_text(f"{header}\n\n{'─' * 40}\n\n{transcript_text}\n", encoding="utf-8")
+        return transcript_text
+
+    def _deliver(self, job: Job, cfg: dict) -> None:
+        """결과 보내기: 내 맥 폴더 및/또는 Gmail (설정 delivery, 기본은 Google 연결 여부로 자동)."""
+        delivery = job.data.get("delivery") or output.resolve_delivery(cfg)
+        job.data["delivery"] = delivery  # 재시도 중에 바뀌지 않게
+        if "folder" in delivery and not job.data.get("saved_folder"):
+            self._write_transcript(job)
+            folder = output.save_to_folder(job.data, job.file(M4A), job.file(TRANSCRIPT), cfg)
+            job.data["saved_folder"] = str(folder)
+            job.save()
+            log.info("폴더에 저장: %s", folder)
+        if "gmail" in delivery:
+            self._send(job, cfg)
+        job.data["last_error"] = None
+        job.set_status("sent")
+
     def _send(self, job: Job, cfg: dict) -> None:
         svc = gmail_service(get_credentials(interactive=False))
         # 보내는 사람은 항상 연결된 계정, 받는 사람은 설정의 my_email(비어 있으면 연결된 계정)
@@ -382,10 +405,7 @@ class Worker(threading.Thread):
         label_ids = list(dict.fromkeys(label_map.values()))
         job.save()
 
-        segments = json.loads(job.file(SEGMENTS).read_text(encoding="utf-8"))
-        transcript_text = transcribe.segments_to_text(segments)
-        header = mailer.meeting_info_text(job.data, [])
-        job.file(TRANSCRIPT).write_text(f"{header}\n\n{'─' * 40}\n\n{transcript_text}\n", encoding="utf-8")
+        transcript_text = self._write_transcript(job)
 
         date = datetime.fromisoformat(job.data["recording"]["started_at"])
         stem = f"{date:%Y-%m-%d}_{mailer.safe_filename(job.title)}"
@@ -438,8 +458,6 @@ class Worker(threading.Thread):
                 state["labeled"] = False
                 job.save()
                 raise RuntimeError(f"{i}/{total}번 메일의 발송·라벨을 확인하지 못했습니다")
-        job.data["last_error"] = None
-        job.set_status("sent")
 
     def _cleanup(self, job: Job) -> None:
         record = {
@@ -452,11 +470,16 @@ class Worker(threading.Thread):
             "recipients": job.data.get("recipients"),
             "account": job.data.get("account"),
             "source": (job.data.get("meeting") or {}).get("source"),
+            "folder": job.data.get("saved_folder"),
+            "delivery": job.data.get("delivery"),
         }
         HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
         with open(HISTORY_PATH, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
         n = len(record["message_ids"])
         job.delete()
-        log.info("발송 확인 후 로컬 파일 삭제: %s", job.id)
-        notify("미팅 녹취 발송 완료", f"{job.title}" + (f" ({n}통)" if n > 1 else "") + " — 메일함을 확인하세요.")
+        log.info("처리 완료, 작업 파일 정리: %s", job.id)
+        if n:
+            notify("미팅 녹취 발송 완료", f"{job.title}" + (f" ({n}통)" if n > 1 else "") + " — 메일함을 확인하세요.")
+        else:
+            notify("미팅 녹취 저장 완료", f"{job.title} — 문서 > 미팅녹취 폴더에 녹음 파일과 전사문을 저장했어요.")

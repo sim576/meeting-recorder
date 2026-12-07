@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import objc
 import rumps
@@ -20,7 +21,7 @@ from AppKit import NSApplication, NSMenu, NSMenuItem
 from Foundation import NSObject
 from PyObjCTools import AppHelper
 
-from meetrec import appicon, audiodev, callmode, devices, dialogs, labels, output_switch, prefs
+from meetrec import appicon, audiodev, callmode, devices, dialogs, labels, maccal, output, output_switch, prefs
 from meetrec.config import (
     CONFIG_PATH,
     CREDENTIALS_PATH,
@@ -41,6 +42,8 @@ from meetrec.jobs import PCM, PROCESSABLE, STEP_LABEL, Job, Worker, all_jobs, re
 from meetrec.mailer import my_address
 from meetrec.notify import notify
 from meetrec.recorder import DeviceNotFound, Recorder, find_input_device
+from meetrec.taprecorder import TapRecorder
+from meetrec.taprecorder import supported as tap_supported
 
 log = logging.getLogger("app")
 
@@ -147,6 +150,8 @@ class MeetingRecorderApp(rumps.App):
         self._console_mode = "inperson"            # 콘솔에 보이는 미팅 형태 (online/inperson)
         self._mode_manual = False                   # 사용자가 직접 고르면 True (자동 판단보다 우선)
         self._mode_cache: tuple[float, str, str] = (0.0, "inperson", "")
+        self._perm_cache: tuple[float, str] = (0.0, "unknown")
+        self._perm_requesting = False
         self._volume_cache: tuple[float, float | None] = (0.0, None)
         self._preselect_pending = False
         self._warning: str | None = None           # 콘솔 상단 경고
@@ -205,10 +210,6 @@ class MeetingRecorderApp(rumps.App):
         self._restore_stale_output()
         self._check_mic_permission(prompt=True)
         threading.Thread(target=self._refresh_account, daemon=True).start()
-        if not has_client_secret():
-            notify("미팅 녹취", "메뉴바 🎙 → 'Google 계정 연결…'에서 OAuth 파일을 선택해 주세요.", "Google 설정 필요")
-        elif not TOKEN_PATH.exists():
-            notify("미팅 녹취", "메뉴바 🎙 → 'Google 계정 연결…'을 눌러 계정을 연결해 주세요.", "Google 계정 연결 필요")
 
     def _check_mic_permission(self, prompt: bool) -> bool:
         """마이크 권한 확인. 처음이면 권한 요청 창을 띄운다. 거부 상태면 False."""
@@ -288,6 +289,8 @@ class MeetingRecorderApp(rumps.App):
                     self._stall_notified = True
             else:
                 self._warning = "녹음 기기 연결이 끊겼어요. 녹음을 종료하고 다시 시작해 주세요."
+        if getattr(rec, "kind", "") == "tap":
+            return  # BlackHole 없는 녹음은 출력 기기와 상관없음
         oc = self.cfg.get("output_switch") or {}
         target = oc.get("recording_output", "")
         if not (oc.get("enabled") and self.cfg.get("auto_devices", True) and audiodev.available()):
@@ -405,6 +408,52 @@ class MeetingRecorderApp(rumps.App):
             except audiodev.AudioDevError as e:
                 self._toast = str(e)
 
+    def _calendar_source(self) -> str:
+        """일정을 어디서 가져올지: google(연결한 Google 계정) → mac(맥 캘린더 앱) → none."""
+        want = str((self.cfg.get("calendar") or {}).get("source", "auto")).lower()
+        if want in ("auto", "google") and output.google_connected():
+            return "google"
+        if want in ("auto", "mac") and maccal.status() == "authorized":
+            return "mac"
+        return "none"
+
+    def _capture_permission(self, fresh: bool = False) -> str:
+        """BlackHole 없는 녹음에 필요한 '시스템 오디오 녹음' 권한 (granted/denied/unknown). 30초 캐시."""
+        now = time.monotonic()
+        if fresh or now - self._perm_cache[0] > 30:
+            try:
+                st = audiodev._run("capture-permission").get("status", "unknown")
+            except audiodev.AudioDevError:
+                st = "unknown"
+            self._perm_cache = (now, st)
+        return self._perm_cache[1]
+
+    def _request_capture_permission(self) -> None:
+        """처음 한 번 macOS의 '시스템 오디오 녹음' 허용 창을 띄운다 (다른 스레드에서)."""
+        if self._perm_requesting:
+            return
+        self._perm_requesting = True
+
+        def work():
+            try:
+                st = audiodev._run("capture-permission", "--request", timeout=130).get("status", "unknown")
+                log.info("시스템 오디오 녹음 권한: %s", st)
+            except audiodev.AudioDevError as e:
+                log.warning("시스템 오디오 녹음 권한 요청 실패: %s", e)
+            finally:
+                self._perm_requesting = False
+                self._perm_cache = (0.0, "unknown")
+                AppHelper.callAfter(self.push_console)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _capture_mode(self, cfg: dict | None = None) -> str:
+        """녹음 방식: tap(BlackHole 없이, macOS 14.2+) 또는 blackhole(예전 방식)."""
+        want = str((cfg or self.cfg).get("capture", "auto")).lower()
+        if want == "blackhole":
+            return "blackhole"
+        return "tap" if tap_supported() else "blackhole"
+
     def _detect_mode(self, fresh: bool = False) -> tuple[str, str]:
         """지금 화상회의 앱(Google Meet·Teams 등)이 마이크를 쓰면 비대면, 아니면 대면. 3초 캐시."""
         now = time.monotonic()
@@ -511,6 +560,8 @@ class MeetingRecorderApp(rumps.App):
         self.console.show()
         log.info("콘솔 열기")
         self.resume_processing("콘솔을 열었어요")
+        if self._capture_mode() == "tap" and self._capture_permission(fresh=True) == "unknown":
+            self._request_capture_permission()
         self._preselect_pending = True  # 일정 목록을 받으면 지금 진행 중인 일정을 녹음 대기로 고른다
         self._mode_manual = False       # 미팅 형태는 다시 자동 판단 (화상회의 켜짐 → 비대면, 아니면 대면)
         self._preselect_current_event()
@@ -568,9 +619,12 @@ class MeetingRecorderApp(rumps.App):
 
     def _refresh_events(self) -> None:
         """콘솔에 보여 줄 오늘 일정 (지금부터 오늘 밤까지, 진행 중인 것 포함)."""
-        if self._events_loading or not TOKEN_PATH.exists():
-            if not TOKEN_PATH.exists():
-                self._events_note = "Google 계정을 연결하면 보여요"
+        if self._events_loading:
+            return
+        src = self._calendar_source()
+        if src == "none":
+            self._events = []
+            self._events_note = ""
             return
         self._events_loading = True
 
@@ -581,7 +635,10 @@ class MeetingRecorderApp(rumps.App):
                 end = now.replace(hour=23, minute=59, second=59)
                 if (end - now).total_seconds() < 3 * 3600:
                     end = now + timedelta(hours=3)
-                events = list_events(get_credentials(interactive=False), cfg, now - timedelta(hours=1), end)
+                if src == "google":
+                    events = list_events(get_credentials(interactive=False), cfg, now - timedelta(hours=1), end)
+                else:
+                    events = maccal.list_events(now - timedelta(hours=1), end)
                 events = [m for m in events if datetime.fromisoformat(m["end"].replace("Z", "+00:00")) > now]
                 learned = labels.load_learned(LEARNED_LABELS_PATH)
                 for m in events:
@@ -688,13 +745,17 @@ class MeetingRecorderApp(rumps.App):
             mids = [m for m in (h.get("message_ids") or []) if m]
             acct = h.get("account") or self.account
             link = f"https://mail.google.com/mail/?authuser={acct}#all/{mids[0]}" if mids and acct else ""
+            folder = h.get("folder") or ""
+            if folder and not Path(folder).exists():
+                folder = ""  # 사용자가 옮기거나 지운 경우
+            status = ("발송 완료" + (f" ({len(mids)}통)" if len(mids) > 1 else "")) if mids else "저장 완료"
             rows.append({
                 "when": when(h.get("sent_at")),
                 "title": h.get("title") or "",
                 "duration": dur(h.get("duration_sec")),
                 "labels": [n.split("/", 1)[1] for n in (h.get("labels") or []) if "/" in n],
-                "recipients": h.get("recipients") or [],
-                "status": "발송 완료" + (f" ({len(mids)}통)" if len(mids) > 1 else ""), "tone": "ok", "error": "", "link": link,
+                "recipients": h.get("recipients") or ([] if mids else ["내 맥 폴더"]),
+                "status": status, "tone": "ok", "error": "", "link": link, "folder": folder,
             })
         return rows[:25]
 
@@ -776,7 +837,12 @@ class MeetingRecorderApp(rumps.App):
             "label_root": self.cfg["labels"]["root"],
             "per_client": labels.per_client(self.cfg),
             "account": my,
-            "google": TOKEN_PATH.exists(),
+            "google": output.google_connected(),
+            "delivery": output.resolve_delivery(self.cfg),
+            "output_dir": str(output.output_dir(self.cfg)),
+            "calendar": {"source": self._calendar_source(), "mac_status": maccal.status()},
+            "capture": self._capture_mode(),
+            "capture_permission": self._capture_permission() if self._capture_mode() == "tap" else "granted",
         }
         if self._toast:
             state["toast"], self._toast = self._toast, None
@@ -865,9 +931,25 @@ class MeetingRecorderApp(rumps.App):
             prefs.remove_recipient(email)
         elif action == "retry":
             self.on_retry(None)
+        elif action == "connect_calendar":
+            if maccal.status() in ("denied", "restricted", "write_only"):
+                subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"])
+                self._toast = "시스템 설정에서 '미팅 녹취'의 캘린더 접근을 '전체 접근'으로 켜 주세요."
+            else:
+                maccal.request_access(lambda ok: AppHelper.callAfter(self._refresh_events))
+        elif action == "open_path":
+            path = str(msg.get("path") or "")
+            if output.is_inside_output(path, self.cfg) and Path(path).exists():
+                subprocess.run(["open", path])
         elif action == "open":
             what = msg.get("what")
-            if what == "google":
+            if what == "output":
+                d = output.output_dir(self.cfg)
+                d.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["open", str(d)])
+            elif what == "audio_permission":
+                subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"])
+            elif what == "google":
                 self.on_connect_google(None)
             elif what == "config":
                 self.on_open_config(None)
@@ -994,26 +1076,41 @@ class MeetingRecorderApp(rumps.App):
         audio = self._resolve_audio(fresh=True, mode=mode)
         for note in audio["notes"]:
             notify("미팅 녹취", note)
-        try:
-            input_info = self._ensure_input(cfg, audio["input"])
-        except audiodev.AudioDevError as e:
-            log.warning("통합 기기 준비 실패: %s", e)
-            dialogs.info("녹음용 오디오 기기를 준비하지 못했습니다", f"{e}\n\ndocs/1_BlackHole_설정.md를 확인해 주세요.")
-            return
-        job = Job.create()
-        self._switch_output(cfg, audio["output"])
-        mix = dict(cfg.get("mix") or {})
-        if input_info:  # 통합 기기의 실제 채널 구성 (USB 스테레오 마이크 등)
-            mix.update(system_channels=input_info["system_channels"], mic_channels=input_info["mic_channels"])
-        rec = Recorder(cfg["input_device"], job.file(PCM), mix)
-        try:
-            rec.start()
-        except Exception as e:
-            log.exception("녹음 시작 실패")
-            self._restore_output()
-            job.delete()
-            dialogs.info("녹음을 시작할 수 없습니다", f"{e}\n\nBlackHole이 설치돼 있는지 확인해 주세요 (docs/1_BlackHole_설정.md).")
-            return
+        capture = self._capture_mode(cfg)
+        if capture == "tap":
+            # BlackHole 없이: 출력 기기를 건드리지 않고 '맥에서 나는 소리 + 마이크'를 녹음
+            job = Job.create()
+            builtin = devices.builtin_input(audio["inputs"]) or {}
+            rec = TapRecorder(job.file(PCM), (audio["input"] or builtin).get("uid", ""), cfg.get("mix") or {},
+                              fallback_mic_uid=builtin.get("uid", ""))
+            try:
+                rec.start()
+            except Exception as e:
+                log.exception("녹음 시작 실패")
+                job.delete()
+                dialogs.info("녹음을 시작할 수 없습니다", f"{e}")
+                return
+        else:
+            try:
+                input_info = self._ensure_input(cfg, audio["input"])
+            except audiodev.AudioDevError as e:
+                log.warning("통합 기기 준비 실패: %s", e)
+                dialogs.info("녹음용 오디오 기기를 준비하지 못했습니다", f"{e}\n\ndocs/1_BlackHole_설정.md를 확인해 주세요.")
+                return
+            job = Job.create()
+            self._switch_output(cfg, audio["output"])
+            mix = dict(cfg.get("mix") or {})
+            if input_info:  # 통합 기기의 실제 채널 구성 (USB 스테레오 마이크 등)
+                mix.update(system_channels=input_info["system_channels"], mic_channels=input_info["mic_channels"])
+            rec = Recorder(cfg["input_device"], job.file(PCM), mix)
+            try:
+                rec.start()
+            except Exception as e:
+                log.exception("녹음 시작 실패")
+                self._restore_output()
+                job.delete()
+                dialogs.info("녹음을 시작할 수 없습니다", f"{e}\n\nBlackHole이 설치돼 있는지 확인해 주세요 (docs/1_BlackHole_설정.md).")
+                return
         job.data["recording"].update(
             started_at=datetime.now().astimezone().isoformat(timespec="seconds"),
             samplerate=rec.samplerate,
@@ -1022,8 +1119,9 @@ class MeetingRecorderApp(rumps.App):
             mic=(audio["input"] or {}).get("name"),
             listen=(audio["output"] or {}).get("name"),
             mode=mode,
+            capture=capture,
         )
-        self._rec_listen_uid = (audio["output"] or {}).get("uid")
+        self._rec_listen_uid = (audio["output"] or {}).get("uid") if capture != "tap" else None
         self._rec_audio = {"input": (audio["input"] or {}).get("name"), "output": (audio["output"] or {}).get("name")}
         job.data["recipients"] = recipients or self._default_recipients()
         if meeting:
@@ -1042,7 +1140,13 @@ class MeetingRecorderApp(rumps.App):
     def _lookup_meeting(self, job: Job, cfg: dict):
         events, err = None, None
         try:
-            events = find_current_events(get_credentials(interactive=False), cfg)
+            src = self._calendar_source()
+            if src == "google":
+                events = find_current_events(get_credentials(interactive=False), cfg)
+            elif src == "mac":
+                events = maccal.find_current_events(cfg)
+            else:
+                events = []  # 캘린더 연결 없음: 미팅명을 묻는다
         except AuthRequired as e:
             err = str(e)
         except Exception as e:
@@ -1226,6 +1330,10 @@ def _force_utf8_locale() -> None:
 
 def main():
     _force_utf8_locale()
+    if "--ab-test" in sys.argv:  # 녹음 방식 비교 시험 (화면 없이 실행하고 끝남)
+        from meetrec import abtest
+
+        sys.exit(abtest.main(sys.argv))
     setup_environment()
     _install_error_logging()
     ensure_config_file()

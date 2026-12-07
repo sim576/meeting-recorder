@@ -105,6 +105,8 @@ def env(tmp_path, monkeypatch):
     cfg = load_config(tmp_path / "none.yaml")
     cfg["domain_labels"] = {"abcbeauty.co.kr": "ABC뷰티"}
     cfg["mail"]["max_attachment_mb"] = 1  # 10분 오디오(약 2.4MB) → 3조각
+    cfg["delivery"] = "gmail"
+    cfg["output_dir"] = str(tmp_path / "out")
     monkeypatch.setattr(jobs, "load_config", lambda: cfg)
     return fake, cfg, tmp_path
 
@@ -318,3 +320,28 @@ def test_pause_stops_running_subprocess():
     assert proc.cancel_all() == 1
     t.join(timeout=5)
     assert result == {"cancelled": True} and time.time() - start < 3
+
+
+def test_folder_delivery_without_google(env):
+    fake, cfg, tmp = env
+    cfg["delivery"] = "folder"
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert fake.send_calls == 0 and not job.dir.exists()
+    (folder,) = (tmp / "out").iterdir()
+    assert folder.name == "2026-11-17 1402 ABC뷰티 주간 싱크"
+    names = sorted(p.name for p in folder.iterdir() if not p.name.startswith("."))
+    assert names == ["2026-11-17 ABC뷰티 주간 싱크 전사문.txt", "2026-11-17 ABC뷰티 주간 싱크.m4a"]
+    txt = (folder / names[0]).read_text(encoding="utf-8")
+    assert "미팅명: ABC뷰티 주간 싱크" in txt and "안녕하세요 GMV 리뷰하겠습니다" in txt
+    hist = json.loads((tmp / "history.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert hist["folder"] == str(folder) and hist["message_ids"] == []
+
+
+def test_both_delivery_saves_and_sends(env):
+    fake, cfg, tmp = env
+    cfg["delivery"] = "both"
+    cfg["mail"]["max_attachment_mb"] = 18
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert fake.send_calls == 1 and len(list((tmp / "out").iterdir())) == 1

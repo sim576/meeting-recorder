@@ -95,8 +95,13 @@ def meeting_info_text(job: dict, label_names: list[str]) -> str:
 
     check = rec.get("audio_check") or {}
     warnings = []
-    if check.get("system_channels") and check.get("system_peak", 1) < 1e-4:
-        warnings.append("시스템 소리(상대방 음성)가 녹음되지 않았습니다. 출력 기기가 다중 출력 기기였는지 확인해 주세요.")
+    online = rec.get("mode", "online") == "online"  # 대면 미팅이면 맥에서 나는 소리가 없는 게 정상
+    if online and check.get("system_channels") and check.get("system_peak", 1) < 1e-4:
+        if rec.get("capture") == "tap":
+            warnings.append("화상회의 상대방 소리가 녹음되지 않았습니다. 시스템 설정 → 개인정보 보호 및 보안 → "
+                            "'화면 및 시스템 오디오 녹음'에서 '미팅 녹취'가 켜져 있는지 확인해 주세요.")
+        else:
+            warnings.append("시스템 소리(상대방 음성)가 녹음되지 않았습니다. 출력 기기가 다중 출력 기기였는지 확인해 주세요.")
     if check.get("mic_channels") and check.get("mic_peak", 1) < 1e-4:
         warnings.append("마이크 소리가 녹음되지 않았습니다. 통합 기기의 마이크 설정을 확인해 주세요.")
     if warnings:

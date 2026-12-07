@@ -8,6 +8,11 @@
 //   remove --name N --uid U                          통합/다중 기기 지우기 (녹음이 끝나면 정리)
 //   volume --device X [--set 0.0~1.0]                출력 기기 볼륨 확인·변경 (다중 출력 기기로 녹음 중일 때 쓰는 용도)
 //   mic-users                                        지금 마이크를 쓰고 있는 앱(프로세스) 목록 — 화상회의 중인지 판단용 (macOS 14+)
+//   capture-permission [--request]                   시스템 오디오 녹음 권한 상태 (granted/denied/unknown)
+//   record --out FILE --mic UID [--sys-gain G] [--mic-gain G]
+//       BlackHole 없이 녹음 (macOS 14.2+ 시스템 오디오 탭): 맥에서 나는 모든 소리 + 마이크를 섞어
+//       모노 16bit PCM으로 FILE 뒤에 이어 쓴다. 출력 기기는 건드리지 않는다(볼륨 키 그대로).
+//       stdout에 1초마다 진행 상황 JSON, SIGTERM이나 stdin이 닫히면 마무리하고 종료.
 //   ensure-input  --name N --uid U [--mic 이름] [--recreate]
 //       BlackHole(채널 1,2) + 마이크(채널 3…) 통합 기기를 없으면 만들고, 구성이 다르면 다시 만든다.
 //   prepare-output --name N --uid U [--main 이름] [--activate]
@@ -286,6 +291,223 @@ func createAggregate(name: String, uid: String, stacked: Bool, subs: [(uid: Stri
     return d
 }
 
+// MARK: - 시스템 오디오 녹음 권한 (TCC, 공개 API가 없어 TCC 프레임워크 함수를 동적으로 부름)
+
+func capturePermission(request: Bool) -> String {
+    guard let handle = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_NOW) else { return "unknown" }
+    let service = "kTCCServiceAudioCapture" as CFString
+    if request, let sym = dlsym(handle, "TCCAccessRequest") {
+        typealias RequestFn = @convention(c) (CFString, CFDictionary?, @escaping (Bool) -> Void) -> Void
+        let fn = unsafeBitCast(sym, to: RequestFn.self)
+        let done = DispatchSemaphore(value: 0)
+        var granted = false
+        fn(service, nil) { ok in granted = ok; done.signal() }
+        _ = done.wait(timeout: .now() + 120)
+        return granted ? "granted" : "denied"
+    }
+    guard let sym = dlsym(handle, "TCCAccessPreflight") else { return "unknown" }
+    typealias PreflightFn = @convention(c) (CFString, CFDictionary?) -> Int
+    switch unsafeBitCast(sym, to: PreflightFn.self)(service, nil) {
+    case 0: return "granted"
+    case 1: return "denied"
+    default: return "unknown"
+    }
+}
+
+// MARK: - BlackHole 없는 녹음 (시스템 오디오 탭 + 마이크를 비공개 통합 기기로 묶어 읽기)
+
+final class Peak {
+    private let lock = NSLock()
+    private var sys: Float = 0, mic: Float = 0
+    func add(_ s: Float, _ m: Float) { lock.lock(); sys = max(sys, s); mic = max(mic, m); lock.unlock() }
+    func values() -> (Float, Float) { lock.lock(); defer { lock.unlock() }; return (sys, mic) }
+}
+
+@available(macOS 14.2, *)
+final class TapRecorder {
+    let out: FileHandle
+    let micUID: String
+    let sysGain: Float, micGain: Float
+    var tapID = AudioObjectID(0), aggID = AudioObjectID(0)
+    var procID: AudioDeviceIOProcID?
+    var sampleRate: Double = 48000
+    var layout: [Int] = []
+    private let bufLock = NSLock()
+    private var pending: [Int16] = []
+    private(set) var frames: Int64 = 0
+    let peak = Peak()
+    private var timer: DispatchSourceTimer?
+    private let writeQueue = DispatchQueue(label: "meetrec.write")
+    private var lastProgress = Date.distantPast
+
+    init(outPath: String, micUID: String, sysGain: Float, micGain: Float) throws {
+        if !FileManager.default.fileExists(atPath: outPath) {
+            FileManager.default.createFile(atPath: outPath, contents: nil)
+        }
+        guard let fh = FileHandle(forWritingAtPath: outPath) else { throw Fail("녹음 파일을 열 수 없습니다: \(outPath)") }
+        fh.seekToEndOfFile()
+        out = fh
+        self.micUID = micUID
+        self.sysGain = sysGain
+        self.micGain = micGain
+    }
+
+    func start() throws {
+        // 1) 맥에서 나는 모든 소리를 받는 탭 (소리는 그대로 스피커로 나감)
+        let tapDesc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+        tapDesc.uuid = UUID()
+        tapDesc.name = "MeetingRec"
+        tapDesc.isPrivate = true
+        tapDesc.muteBehavior = .unmuted
+        var status = AudioHardwareCreateProcessTap(tapDesc, &tapID)
+        guard status == noErr else { throw Fail("시스템 오디오 탭을 만들지 못했습니다 (OSStatus \(status))", code: "tap_failed") }
+        // 2) 마이크 + 탭을 묶은 이 프로세스 전용 통합 기기 (시계는 마이크 기준, 탭은 드리프트 보정)
+        let desc: [String: Any] = [
+            "name": "MeetingRec Capture",
+            "uid": UUID().uuidString,
+            "private": 1,
+            "stacked": 0,
+            "tapautostart": 1,
+            "master": micUID,
+            "clock": micUID,
+            "subdevices": [["uid": micUID, "drift": 0]],
+            "taps": [["uid": tapDesc.uuid.uuidString, "drift": 1]],
+        ]
+        status = AudioHardwareCreateAggregateDevice(desc as CFDictionary, &aggID)
+        guard status == noErr, aggID != 0 else { throw Fail("녹음용 통합 기기를 만들지 못했습니다 (OSStatus \(status))", code: "agg_failed") }
+        var addr = address(kAudioDevicePropertyNominalSampleRate)
+        var sr: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        if AudioObjectGetPropertyData(aggID, &addr, 0, nil, &size, &sr) == noErr, sr > 0 { sampleRate = sr }
+
+        // 3) 입력 콜백: [마이크 버퍼..., 탭 버퍼] → 모노로 섞어 쌓아 둔다
+        let ioQueue = DispatchQueue(label: "meetrec.io", qos: .userInteractive)
+        status = AudioDeviceCreateIOProcIDWithBlock(&procID, aggID, ioQueue) { [weak self] _, inInput, _, _, _ in
+            self?.handle(UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput)))
+        }
+        guard status == noErr, let pid = procID else { throw Fail("녹음 콜백을 만들지 못했습니다 (OSStatus \(status))") }
+        status = AudioDeviceStart(aggID, pid)
+        guard status == noErr else { throw Fail("녹음을 시작하지 못했습니다 (OSStatus \(status))") }
+
+        // 4) 0.25초마다 파일에 쓰고, 1초마다 진행 상황을 알린다
+        let t = DispatchSource.makeTimerSource(queue: writeQueue)
+        t.schedule(deadline: .now() + 0.25, repeating: 0.25)
+        t.setEventHandler { [weak self] in self?.flush() }
+        t.resume()
+        timer = t
+    }
+
+    private func handle(_ abl: UnsafeMutableAudioBufferListPointer) {
+        let n = abl.count
+        guard n >= 1 else { return }
+        if layout.isEmpty { layout = abl.map { Int($0.mNumberChannels) } }
+        // 탭은 마지막 버퍼, 그 앞은 마이크 (통합 기기는 하위 기기 → 탭 순서로 스트림을 놓는다)
+        let tapBuf = abl[n - 1]
+        let micBufs = n >= 2 ? Array(abl[0..<(n - 1)]) : []
+        let tapCh = max(Int(tapBuf.mNumberChannels), 1)
+        let frameCount = Int(tapBuf.mDataByteSize) / (4 * tapCh)
+        guard frameCount > 0, let tapData = tapBuf.mData?.assumingMemoryBound(to: Float32.self) else { return }
+        var outSamples = [Int16](repeating: 0, count: frameCount)
+        var sysPeak: Float = 0, micPeak: Float = 0
+        for f in 0..<frameCount {
+            var s: Float = 0
+            for c in 0..<tapCh { s += tapData[f * tapCh + c] }
+            s /= Float(tapCh)
+            var m: Float = 0, mc = 0
+            for b in micBufs {
+                let ch = Int(b.mNumberChannels)
+                guard ch > 0, let d = b.mData?.assumingMemoryBound(to: Float32.self) else { continue }
+                let bf = Int(b.mDataByteSize) / (4 * ch)
+                if f < bf { for c in 0..<ch { m += d[f * ch + c] }; mc += ch }
+            }
+            if mc > 0 { m /= Float(mc) }
+            sysPeak = max(sysPeak, abs(s))
+            micPeak = max(micPeak, abs(m))
+            let mixed = max(-1, min(1, s * sysGain + m * micGain))
+            outSamples[f] = Int16(mixed * 32767)
+        }
+        peak.add(sysPeak, micPeak)
+        bufLock.lock()
+        pending.append(contentsOf: outSamples)
+        bufLock.unlock()
+    }
+
+    private func flush() {
+        bufLock.lock()
+        let chunk = pending
+        pending.removeAll(keepingCapacity: true)
+        bufLock.unlock()
+        if !chunk.isEmpty {
+            chunk.withUnsafeBufferPointer { out.write(Data(buffer: $0)) }
+            frames += Int64(chunk.count)
+        }
+        if Date().timeIntervalSince(lastProgress) >= 1 {
+            lastProgress = Date()
+            report("progress")
+        }
+    }
+
+    func report(_ event: String) {
+        let (s, m) = peak.values()
+        emit(["event": event, "frames": frames, "sr": sampleRate, "sys_peak": Double(s), "mic_peak": Double(m), "layout": layout])
+    }
+
+    func stop() {
+        if let pid = procID {
+            AudioDeviceStop(aggID, pid)
+            AudioDeviceDestroyIOProcID(aggID, pid)
+            procID = nil
+        }
+        timer?.cancel()
+        writeQueue.sync { self.flush() }
+        try? out.synchronize()
+        try? out.close()
+        if aggID != 0 { AudioHardwareDestroyAggregateDevice(aggID); aggID = 0 }
+        if tapID != 0 { AudioHardwareDestroyProcessTap(tapID); tapID = 0 }
+        report("stopped")
+    }
+}
+
+func runRecord() -> Never {
+    guard #available(macOS 14.2, *) else {
+        emit(["error": "BlackHole 없는 녹음은 macOS 14.2 이상에서만 됩니다.", "code": "unsupported"])
+        exit(1)
+    }
+    do {
+        let outPath = try required("--out")
+        let micKey = try required("--mic")
+        guard let mic = find(micKey, in: allDevices(), where: { $0.inputs > 0 && !$0.isAggregate }) else {
+            throw Fail("마이크 '\(micKey)'를 찾을 수 없습니다.", code: "no_mic")
+        }
+        let rec = try TapRecorder(outPath: outPath, micUID: mic.uid,
+                                  sysGain: Float(option("--sys-gain") ?? "1") ?? 1,
+                                  micGain: Float(option("--mic-gain") ?? "1") ?? 1)
+        try rec.start()
+        emit(["event": "started", "sr": rec.sampleRate, "mic": mic.name, "mic_channels": mic.inputs])
+        let finish: () -> Void = { rec.stop(); exit(0) }
+        signal(SIGTERM, SIG_IGN)
+        signal(SIGINT, SIG_IGN)
+        let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        term.setEventHandler(handler: finish)
+        term.resume()
+        let intr = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+        intr.setEventHandler(handler: finish)
+        intr.resume()
+        // 앱이 갑자기 꺼져도 남지 않도록: stdin이 닫히면(부모 종료) 마무리
+        DispatchQueue.global().async {
+            _ = FileHandle.standardInput.readDataToEndOfFile()
+            DispatchQueue.main.async(execute: finish)
+        }
+        withExtendedLifetime([term, intr]) { dispatchMain() }
+    } catch let f as Fail {
+        emit(["error": f.message, "code": f.code])
+        exit(1)
+    } catch {
+        emit(["error": "\(error)", "code": "failed"])
+        exit(1)
+    }
+}
+
 // MARK: - 명령
 
 var args = Array(CommandLine.arguments.dropFirst())
@@ -347,6 +569,9 @@ func run() throws -> Any {
         guard let d = existingAggregate(name: name, uid: uid, allDevices()) else { return ["removed": false] }
         try destroy(d)
         return ["removed": true]
+
+    case "capture-permission":
+        return ["status": capturePermission(request: args.contains("--request"))]
 
     case "mic-users":
         guard let users = micUsers() else { throw Fail("이 macOS에서는 마이크 사용 앱을 확인할 수 없습니다.", code: "unsupported") }
@@ -414,6 +639,8 @@ func run() throws -> Any {
                    + "prepare-output --name N --uid U [--main M] [--activate]", code: "usage")
     }
 }
+
+if args.first == "record" { runRecord() }
 
 do {
     emit(try run())
