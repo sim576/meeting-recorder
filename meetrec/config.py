@@ -22,7 +22,13 @@ HISTORY_PATH = LOG_DIR / "history.jsonl"
 LEARNED_LABELS_PATH = DATA_DIR / "label_names.json"  # 도메인 → 자동으로 정한 고객사 라벨 이름
 
 SRC_DIR = Path(__file__).resolve().parent.parent
-EXAMPLE_CONFIG = SRC_DIR / "config.example.yaml"
+# DMG로 배포한 앱(py2app 번들)에서는 RESOURCEPATH = MeetingRecorder.app/Contents/Resources
+BUNDLE_RESOURCES = Path(os.environ["RESOURCEPATH"]) if os.environ.get("RESOURCEPATH") else None
+EXAMPLE_CONFIG = (
+    BUNDLE_RESOURCES / "config.example.yaml"
+    if BUNDLE_RESOURCES and (BUNDLE_RESOURCES / "config.example.yaml").exists()
+    else SRC_DIR / "config.example.yaml"
+)
 RUNTIME_DIR = Path.home() / ".meeting-recorder"
 AUDIODEV_BIN = RUNTIME_DIR / "bin" / "meetrec-audiodev"
 

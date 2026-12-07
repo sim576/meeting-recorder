@@ -32,6 +32,12 @@ def build_prompts(wcfg: dict, meeting_title: str = "") -> dict[str, str]:
     return {"ko": ko, "en": en}
 
 
+def _bundled_python() -> bool:
+    """파이썬이 앱 번들 안에 들어 있는지 (DMG 배포판). 터미널 설치(별칭 앱)는 False."""
+    exe = Path(sys.executable).resolve()
+    return bool(getattr(sys, "frozen", False)) and ".app/Contents/" in str(exe)
+
+
 def run_whisper(wav16k: Path, cfg: dict, meeting_title: str = "") -> tuple[list[dict], dict]:
     """전사 결과 (정리된 구간 목록, {"language", "auto", "detection"})."""
     wcfg = cfg["whisper"]
@@ -48,6 +54,9 @@ def run_whisper(wav16k: Path, cfg: dict, meeting_title: str = "") -> tuple[list[
         opts_path.write_text(json.dumps(opts, ensure_ascii=False), encoding="utf-8")
         env = dict(os.environ)
         env["PYTHONPATH"] = os.pathsep.join([str(SRC_DIR)] + [p for p in sys.path if p])
+        if _bundled_python():  # DMG 앱(py2app 독립 번들) 안의 파이썬
+            env["PYTHONHOME"] = sys.prefix
+            env.pop("PYTHONUTF8", None)
         r = proc.run(  # 잠자기에 들어가면 멈출 수 있게
             [sys.executable, "-m", "meetrec.transcribe_worker", str(wav16k), str(out_path), str(opts_path)],
             cwd=str(SRC_DIR),

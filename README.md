@@ -12,9 +12,30 @@ Google Meet·Teams 같은 화상회의의 상대방 목소리와 회의실 목�
 녹음 종료 (버튼, ⌃⌥⌘R, 또는 노트북 덮기) → 압축 → 받아쓰기 → 폴더에 저장 (또는 Gmail로 발송)
 ```
 
-## 설치 (약 15분)
+## 설치
 
-**필요한 것:** Apple Silicon 맥(M1 이후), **macOS 14.2(Sonoma) 이상**, 맥 관리자 비밀번호, 여유 공간 약 3GB
+**필요한 것:** Apple Silicon 맥(M1 이후), **macOS 14.2(Sonoma) 이상**, 여유 공간 약 3GB
+
+### 방법 1. DMG로 설치 (추천, 터미널 필요 없음)
+
+1. [**최신 릴리스**](https://github.com/sim576/meeting-recorder/releases/latest)에서 `MeetingRecorder-<버전>.dmg`를 내려받아 엽니다.
+2. **미팅 녹취** 아이콘을 **Applications(응용 프로그램)** 폴더로 끌어다 놓습니다.
+3. **처음 한 번 '그래도 열기':** 이 앱은 Apple 유료 개발자 인증을 받지 않아서 처음 열 때 '확인할 수 없음' 경고가 떠요.
+   - 경고 창은 '완료'로 닫고 → **시스템 설정 → 개인정보 보호 및 보안** → 아래쪽의 **그래도 열기** → 맥 암호 입력 → **열기**
+   - 한 번 열고 나면 다음부터는 경고 없이 열립니다.
+4. **처음 실행하면 자동으로:** 받아쓰기 모델(약 1.6GB)을 내려받고(콘솔에 진행률 표시), 로그인할 때 자동 실행되도록 등록해요.
+5. **권한 허용:** 묻는 창에서 모두 **허용** (시스템 오디오 녹음 · 마이크 · 캘린더(선택))
+6. **테스트:** Dock 🎙 → 콘솔에서 **● 녹음 시작** → 30초 이상 말하기 → **■ 녹음 종료** → 몇 분 뒤 `문서 > 미팅녹취` 폴더 확인
+
+DMG 안의 `처음 여는 방법.txt`에도 같은 안내가 들어 있어요.
+
+**업데이트:** 새 버전 DMG를 받아 같은 방법으로 끌어다 놓고 '대치'를 고르세요. 설정과 기록은 그대로예요. 새 버전은 마이크·시스템 오디오 권한을 다시 물어볼 수 있어요 → **허용**.
+
+> 터미널로 설치했던 맥에서 DMG 버전으로 바꾸려면 먼저 `cd ~/meeting-recorder && bash uninstall.sh`로 예전 앱을 지우세요 (설정·기록은 남아요).
+
+### 방법 2. 터미널로 설치 (약 15분, 개발자용)
+
+'그래도 열기' 경고 없이 설치되고, `git pull`로 최신 코드를 바로 받을 수 있어요. 맥 관리자 비밀번호가 필요해요.
 
 1. **Homebrew** (이미 있으면 건너뛰기) — 터미널에서 실행:
    ```bash
@@ -24,7 +45,7 @@ Google Meet·Teams 같은 화상회의의 상대방 목소리와 회의실 목�
    ```bash
    git clone https://github.com/sim576/meeting-recorder.git ~/meeting-recorder && cd ~/meeting-recorder && bash install.sh
    ```
-   - 필요한 프로그램(Python, ffmpeg)과 받아쓰기 모델(약 1.6GB)을 설치합니다.
+   - 필요한 프로그램(Python)과 받아쓰기 모델(약 1.6GB)을 설치합니다.
    - 끝나면 Dock에 🎙 아이콘이 생기고, 로그인할 때마다 자동으로 실행됩니다.
 3. **처음 한 번 권한 허용** — Dock 🎙 클릭(콘솔 열림) → 묻는 창에서 모두 **허용**
    - **시스템 오디오 녹음:** 화상회의 상대방 목소리 녹음용 (꺼져 있으면 콘솔에 '설정 열기' 안내가 떠요)
@@ -41,7 +62,7 @@ Google Meet·Teams 같은 화상회의의 상대방 목소리와 회의실 목�
 ### Gmail로 받기 (선택)
 결과를 메일로 받고 `미팅녹취` 라벨로 모아 보려면 Google Cloud OAuth 클라이언트 파일이 필요해요 ([docs/2_Google_OAuth_설정.md](docs/2_Google_OAuth_설정.md)). 콘솔 아래쪽 **Gmail로도 받기**에서 그 파일을 고르고 허용하면 됩니다. 조직에서 이미 만든 파일이 있으면 담당자에게 받아 쓰세요.
 
-### 업데이트
+터미널 설치 업데이트:
 ```bash
 cd ~/meeting-recorder && git pull && SKIP_MODEL=1 bash install.sh
 ```
@@ -105,14 +126,19 @@ cd ~/meeting-recorder && git pull && SKIP_MODEL=1 bash install.sh
 | `…/credentials.json`, `…/token.json` | Google OAuth 정보 (권한 600) |
 | `…/jobs/` | 처리 대기 중인 녹음 (저장·발송 후 자동 삭제) |
 | `…/logs/app.log` | 로그 |
-| `~/.meeting-recorder/` | 앱 실행 파일과 Python 가상환경 |
-| `~/Applications/MeetingRecorder.app` | 메뉴바 앱 |
-| `~/Library/LaunchAgents/com.picky.meetingrecorder.plist` | 로그인 시 자동 실행 |
+| `/Applications/미팅 녹취.app` | 앱 (DMG 설치) |
+| `~/.cache/huggingface/` | 받아쓰기 모델 (약 1.6GB) |
+| `~/.meeting-recorder/` | 앱 실행 파일과 Python 가상환경 (터미널 설치) |
+| `~/Applications/MeetingRecorder.app` | 앱 (터미널 설치) |
+| `~/Library/LaunchAgents/com.picky.meetingrecorder.plist` | 로그인 시 자동 실행 (터미널 설치) |
 
 ## 업데이트와 제거
 
-새 버전은 위의 '업데이트' 명령으로 받습니다. 설정과 Google 연결은 그대로 유지됩니다.
+새 버전은 위의 '업데이트' 안내대로 받습니다. 설정과 Google 연결은 그대로 유지됩니다.
 
+**DMG 설치:** 응용 프로그램 폴더의 '미팅 녹취'를 휴지통으로 옮기고, 시스템 설정 → 일반 → 로그인 항목에서 '미팅 녹취'를 끄면 됩니다. 설정·기록까지 지우려면 `~/Library/Application Support/MeetingRecorder` 폴더도 휴지통으로 옮기세요.
+
+**터미널 설치:**
 ```bash
 bash uninstall.sh
 ```
@@ -141,3 +167,4 @@ bash uninstall.sh
 - Google Cloud OAuth 클라이언트를 처음 만드는 방법: [docs/2_Google_OAuth_설정.md](docs/2_Google_OAuth_설정.md) (회사 Workspace '내부' 앱이라 팀원은 다시 만들 필요 없음)
 - BlackHole·녹음용 기기 구조: [docs/1_BlackHole_설정.md](docs/1_BlackHole_설정.md)
 - 테스트: `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest && .venv/bin/python -m pytest tests -q`
+- DMG 만들기: `bash packaging/build_dmg.sh 1.1.0` → `build/dmg/MeetingRecorder-1.1.0.dmg` (Homebrew python@3.12 필요. 앱 안에 Python·라이브러리를 모두 넣고, 화면 없이 자체 점검(`--selftest`)을 통과해야 DMG를 만듭니다)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import itertools
 import json
-import subprocess
 from email import message_from_bytes, policy
 
 import pytest
@@ -114,11 +113,15 @@ def env(tmp_path, monkeypatch):
 def _transcribed_job(tmp_path) -> jobs.Job:
     jobs.JOBS_DIR.mkdir(parents=True, exist_ok=True)
     job = jobs.Job.create()
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anoisesrc=d=600:c=pink:r=48000:a=0.3",
-         "-ac", "1", "-c:a", "aac", "-b:a", "32k", str(job.file(jobs.M4A))],
-        check=True,
-    )
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    pcm = job.dir / "src.pcm"
+    (np.clip(rng.normal(0, 0.12, 600 * 48000), -1, 1) * 32767).astype("<i2").tofile(pcm)
+    from meetrec import audio
+
+    audio.pcm_to_m4a(pcm, 48000, job.file(jobs.M4A), "32k", normalize=False)
+    pcm.unlink()
     job.file(jobs.SEGMENTS).write_text(
         json.dumps([{"start": 1.0, "end": 3.0, "text": "안녕하세요 GMV 리뷰하겠습니다"}], ensure_ascii=False),
         encoding="utf-8",

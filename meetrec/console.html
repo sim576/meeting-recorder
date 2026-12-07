@@ -128,6 +128,7 @@
     <button class="danger" id="stopBtn" hidden>■ 녹음 종료</button>
   </section>
 
+  <div class="warning" id="modelNote" hidden style="background:var(--accent-soft); color:var(--accent)"></div>
   <div class="warning" id="warning" hidden></div>
   <div class="warning" id="permWarn" hidden>⚠️ '시스템 오디오 녹음' 권한이 꺼져 있어 화상회의 상대방 소리가 녹음되지 않아요.
     <button class="link" data-open="audio_permission">설정 열기</button> → '화면 및 시스템 오디오 녹음'에서 '미팅 녹취'를 켜 주세요.</div>
@@ -251,6 +252,13 @@ window.render = function (state) {
       : `녹음 시작을 누르거나 단축키 ${state.hotkey || ""}를 누르세요`;
   }
   tick();
+
+  // 처음 실행: 받아쓰기 모델 내려받기
+  const md = state.model || {};
+  $("modelNote").hidden = !(md.state === "downloading" || md.state === "error");
+  $("modelNote").textContent = md.state === "downloading"
+    ? `⬇️ 받아쓰기 모델을 내려받는 중이에요 ${md.percent}% (처음 한 번, 약 1.6GB). 녹음은 지금도 할 수 있어요.`
+    : md.state === "error" ? `⚠️ 받아쓰기 모델을 내려받지 못했어요 (${md.error}). 인터넷 연결을 확인해 주세요. 자동으로 다시 시도해요.` : "";
 
   // 경고 (녹음 기기 끊김 등)
   $("warning").hidden = !state.warning; $("warning").textContent = state.warning ? "⚠️ " + state.warning : "";

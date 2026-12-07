@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import subprocess
 from email import message_from_bytes, policy
 from pathlib import Path
 
@@ -160,11 +159,11 @@ def test_recorder_writer_produces_pcm(tmp_path):
 # ---------------- 오디오 압축·분할 ----------------
 
 def _make_pcm(path: Path, seconds: int, sr: int = 48000):
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anoisesrc=d={seconds}:c=pink:r={sr}:a=0.3",
-         "-ac", "1", "-f", "s16le", str(path)],
-        check=True,
-    )
+    """잡음 섞인 테스트 음성 대신 쓰는 소리 (ffmpeg 없이 numpy로)."""
+    rng = np.random.default_rng(0)
+    x = rng.normal(0, 0.12, seconds * sr).astype(np.float32)
+    x += 0.2 * np.sin(2 * np.pi * 220 * np.arange(seconds * sr) / sr).astype(np.float32)
+    (np.clip(x, -1, 1) * 32767).astype("<i2").tofile(path)
 
 
 def test_compress_and_split(tmp_path):

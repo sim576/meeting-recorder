@@ -18,7 +18,7 @@ if [ "$(uname -m)" != "arm64" ]; then
   exit 1
 fi
 
-step "1/6 Homebrew 패키지 확인 (python@3.12, ffmpeg)"
+step "1/6 Homebrew 패키지 확인 (python@3.12)"
 if ! command -v brew >/dev/null 2>&1; then
   echo "Homebrew가 필요합니다. 터미널에서 아래를 실행한 뒤 다시 설치해 주세요:" >&2
   echo '  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"' >&2
@@ -29,7 +29,7 @@ if ! command -v swiftc >/dev/null 2>&1; then
   xcode-select --install >/dev/null 2>&1 || true
   exit 1
 fi
-for pkg in python@3.12 ffmpeg; do
+for pkg in python@3.12; do
   brew list --versions "$pkg" >/dev/null 2>&1 || brew install "$pkg"
 done
 PY="$(brew --prefix python@3.12)/bin/python3.12"

@@ -161,6 +161,7 @@ class Worker(threading.Thread):
         self.current: tuple[str, str] | None = None  # (미팅명, 단계)
         self.current_id: str | None = None
         self._auth_notified = False
+        self.model_download = None  # app이 넣어 준다 (처음 실행 때 모델 내려받기)
         self._paused = threading.Event()  # 설정돼 있으면 처리를 멈춘다 (노트북을 닫았을 때)
         self.pause_reason = ""
 
@@ -344,12 +345,16 @@ class Worker(threading.Thread):
         return True
 
     def _transcribe(self, job: Job, cfg: dict) -> None:
+        if self.model_download is not None and self.model_download.state == "downloading":
+            self.current = (job.title, "받아쓰기 모델 내려받는 중")
+            self._changed()
+            self.model_download.wait()
         src = job.file(WAV16K)
         if not src.exists():
             if job.file(PCM).exists():
                 audio.pcm_to_wav16k(job.file(PCM), int(job.data["recording"]["samplerate"]), src)
-            else:
-                src = job.file(M4A)
+            else:  # 원본 PCM이 없으면 압축본(m4a)에서 만든다
+                proc.run([audio.AFCONVERT, "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(job.file(M4A)), str(src)])
         segments, info = transcribe.run_whisper(src, cfg, job.title)
         job.data["transcript"] = info  # 전사 언어 (메일 본문에 표시)
         job.file(SEGMENTS).write_text(json.dumps(segments, ensure_ascii=False), encoding="utf-8")

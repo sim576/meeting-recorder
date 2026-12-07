@@ -50,14 +50,21 @@ def choose_language(window_probs: list[dict[str, float]], candidates: list[str],
     return lang, {"scores": scores, "votes": votes, "windows": n}
 
 
-def detect_language(wav: str, model_path: str, candidates: list[str], windows: int = 8) -> tuple[str, dict]:
+def load_wav(wav: str):
+    """16kHz WAV → float32 배열 (ffmpeg 없이)."""
+    from meetrec.audio import read_wav_mono_f32
+
+    return read_wav_mono_f32(wav)
+
+
+def detect_language(audio, model_path: str, candidates: list[str], windows: int = 8) -> tuple[str, dict]:
     import mlx.core as mx
     import numpy as np
-    from mlx_whisper.audio import N_FRAMES, load_audio, log_mel_spectrogram, pad_or_trim
+    from mlx_whisper.audio import N_FRAMES, log_mel_spectrogram, pad_or_trim
     from mlx_whisper.transcribe import ModelHolder
 
     model = ModelHolder.get_model(model_path, mx.float16)  # 전사에서 그대로 다시 쓴다 (한 번만 로드)
-    audio = np.array(load_audio(wav), dtype=np.float32)
+    audio = np.asarray(audio, dtype=np.float32)
     win = WINDOW_SEC * SAMPLE_RATE
     if len(audio) <= win:
         starts = [0]
@@ -82,15 +89,16 @@ def main() -> int:
 
     import mlx_whisper
 
+    audio = load_wav(wav)
     language = (opts.get("language") or "auto").strip().lower()
     detection = None
     if language in ("", "auto"):
-        language, detection = detect_language(wav, opts["model"], opts.get("languages") or ["ko", "en"])
+        language, detection = detect_language(audio, opts["model"], opts.get("languages") or ["ko", "en"])
     prompts = opts.get("prompts") or {}
     prompt = prompts.get(language) or None  # 언어별 힌트 문장 (없는 언어면 힌트 없이)
 
     result = mlx_whisper.transcribe(
-        wav,
+        audio,
         path_or_hf_repo=opts["model"],
         language=language,
         initial_prompt=prompt,

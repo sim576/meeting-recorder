@@ -38,8 +38,10 @@ from meetrec.config import (
 from meetrec.gcal import console_meeting, find_current_events, list_events, manual_meeting
 from meetrec.google_auth import AuthRequired, get_credentials, gmail_service, has_client_secret
 from meetrec.hotkey import GlobalHotKey
+from meetrec import transcribe
 from meetrec.jobs import PCM, PROCESSABLE, STEP_LABEL, Job, Worker, all_jobs, recover_interrupted
 from meetrec.mailer import my_address
+from meetrec.model import ModelDownload
 from meetrec.notify import notify
 from meetrec.recorder import DeviceNotFound, Recorder, find_input_device
 from meetrec.taprecorder import TapRecorder
@@ -188,6 +190,8 @@ class MeetingRecorderApp(rumps.App):
         if n:
             log.info("중단된 녹음 %d건 복구", n)
         self.worker = Worker(on_change=lambda: AppHelper.callAfter(self.refresh))
+        self.model = ModelDownload(self.cfg["whisper"]["model"], on_change=lambda: AppHelper.callAfter(self.refresh))
+        self.worker.model_download = self.model
         self.worker.start()
 
         self.timer = rumps.Timer(self.on_tick, 1)
@@ -209,6 +213,9 @@ class MeetingRecorderApp(rumps.App):
         self.refresh()
         self._restore_stale_output()
         self._check_mic_permission(prompt=True)
+        if self.model.state != "ready":  # 처음 실행: 받아쓰기 모델(약 1.6GB)을 미리 내려받는다
+            self.model.start()
+        self._register_login_item()
         threading.Thread(target=self._refresh_account, daemon=True).start()
 
     def _check_mic_permission(self, prompt: bool) -> bool:
@@ -407,6 +414,26 @@ class MeetingRecorderApp(rumps.App):
                 audiodev.volume(self._rec_listen_uid, value)
             except audiodev.AudioDevError as e:
                 self._toast = str(e)
+
+    def _register_login_item(self) -> None:
+        """DMG로 설치한 앱: 처음 한 번 '로그인 시 열기'에 등록 (터미널 설치는 LaunchAgent가 이미 함).
+
+        사용자가 시스템 설정 → 일반 → 로그인 항목에서 끄면 그대로 둔다 (다시 켜지 않음).
+        """
+        if not transcribe._bundled_python():
+            return
+        data = prefs.load()
+        if data.get("login_item_done"):
+            return
+        try:
+            from ServiceManagement import SMAppService
+
+            ok, err = SMAppService.mainAppService().registerAndReturnError_(None)
+            log.info("로그인 항목 등록: %s %s", ok, err or "")
+        except Exception as e:
+            log.warning("로그인 항목 등록 실패: %s", e)
+        data["login_item_done"] = True
+        prefs.save(data)
 
     def _calendar_source(self) -> str:
         """일정을 어디서 가져올지: google(연결한 Google 계정) → mac(맥 캘린더 앱) → none."""
@@ -842,6 +869,8 @@ class MeetingRecorderApp(rumps.App):
             "output_dir": str(output.output_dir(self.cfg)),
             "calendar": {"source": self._calendar_source(), "mac_status": maccal.status()},
             "capture": self._capture_mode(),
+            "model": {"state": self.model.state, "percent": self.model.percent if self.model.state == "downloading" else 100,
+                      "error": self.model.error},
             "capture_permission": self._capture_permission() if self._capture_mode() == "tap" else "granted",
         }
         if self._toast:
@@ -1330,6 +1359,10 @@ def _force_utf8_locale() -> None:
 
 def main():
     _force_utf8_locale()
+    if "--selftest" in sys.argv:  # 배포용 앱 점검 (화면 없이 실행하고 끝남)
+        from meetrec import selftest
+
+        sys.exit(selftest.main(sys.argv))
     if "--ab-test" in sys.argv:  # 녹음 방식 비교 시험 (화면 없이 실행하고 끝남)
         from meetrec import abtest
 

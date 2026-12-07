@@ -16,7 +16,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from meetrec.config import AUDIODEV_BIN, SRC_DIR
+from meetrec.config import AUDIODEV_BIN, BUNDLE_RESOURCES, SRC_DIR
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +32,8 @@ class AudioDevError(Exception):
 
 def binary() -> Path | None:
     candidates = [AUDIODEV_BIN, SRC_DIR / "build" / "meetrec-audiodev"]
+    if BUNDLE_RESOURCES:  # DMG로 배포한 앱: 번들 안의 도우미를 먼저
+        candidates.insert(0, BUNDLE_RESOURCES / "bin" / "meetrec-audiodev")
     if os.environ.get("MEETREC_AUDIODEV"):
         candidates.insert(0, Path(os.environ["MEETREC_AUDIODEV"]))
     for p in candidates:
