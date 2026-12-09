@@ -12,6 +12,7 @@ import threading
 import uuid
 from datetime import datetime
 
+from . import labels
 from .config import DATA_DIR
 
 log = logging.getLogger(__name__)
@@ -89,6 +90,41 @@ def add_recipient(email: str) -> bool:
         data["recipients_known"].append(email)
         save(data)
     return True
+
+
+def team() -> tuple[str, bool]:
+    """(팀 계정 메일, 외부 미팅 전사문을 팀 계정에도 보낼지). 주소를 넣기 전에는 ("", True)."""
+    data = load()
+    email = str(data.get("team_email") or "").strip().lower()
+    return (email if valid_email(email) else ""), bool(data.get("team_enabled", True))
+
+
+def set_team_email(email: str) -> bool:
+    """팀 계정 메일을 바꾼다. 빈 값이면 팀 계정 발송을 쓰지 않는다."""
+    email = (email or "").strip().lower()
+    if email and not valid_email(email):
+        return False
+    data = load()
+    data["team_email"] = email
+    save(data)
+    return True
+
+
+def set_team_enabled(on: bool) -> None:
+    data = load()
+    data["team_enabled"] = bool(on)
+    save(data)
+
+
+def team_recipient(meeting: dict | None, cfg: dict, my_email: str, choice: bool | None = None) -> str:
+    """이 미팅의 전사문을 받을 팀 계정. 보내지 않으면 "".
+
+    외부 미팅일 때만 보낸다. choice는 녹음 중에 이번 미팅만 직접 켜고 끈 값(None이면 설정을 따름).
+    """
+    email, enabled = team()
+    if not email or not labels.is_external(meeting, cfg, my_email):
+        return ""
+    return email if (enabled if choice is None else choice) else ""
 
 
 def remove_recipient(email: str) -> None:

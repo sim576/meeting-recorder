@@ -48,8 +48,8 @@ def _safe(name: str, limit: int = 60) -> str:
     return " ".join(s.split())[:limit].rstrip(". ") or "미팅"  # 윈도우는 점·공백으로 끝나는 이름을 못 씀
 
 
-def save_to_folder(job_data: dict, m4a: Path, transcript: Path, cfg: dict) -> Path:
-    """'날짜 시각 미팅명' 폴더를 만들고 녹음 파일과 전사문을 복사한다. 만든 폴더를 돌려준다."""
+def save_to_folder(job_data: dict, m4a: Path | None, transcript: Path, cfg: dict) -> Path:
+    """'날짜 시각 미팅명' 폴더를 만들고 전사문(과 녹음 파일을 보관하면 녹음 파일)을 복사한다. 만든 폴더를 돌려준다."""
     started = datetime.fromisoformat(job_data["recording"]["started_at"])
     title = (job_data.get("meeting") or {}).get("title") or "미팅"
     base = output_dir(cfg)
@@ -61,7 +61,8 @@ def save_to_folder(job_data: dict, m4a: Path, transcript: Path, cfg: dict) -> Pa
     folder.mkdir(parents=True, exist_ok=True)
     (folder / ".meetrec").write_text(job_data["id"], encoding="utf-8")  # 같은 작업을 다시 저장하면 같은 폴더에
     stem = f"{started:%Y-%m-%d} {_safe(title)}"
-    shutil.copy2(m4a, folder / f"{stem}.m4a")
+    if m4a is not None:
+        shutil.copy2(m4a, folder / f"{stem}.m4a")
     shutil.copy2(transcript, folder / f"{stem} 전사문.txt")
     return folder
 

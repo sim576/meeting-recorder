@@ -121,7 +121,7 @@ def build_message(
     part: int,
     to_email: str | list[str] = "",
     total: int,
-    audio_path: Path,
+    audio_path: Path | None,
     audio_filename: str,
     transcript_path: Path | None,
     transcript_filename: str,
@@ -151,7 +151,8 @@ def build_message(
     body += f"\n\n--\n자동 발송: 미팅 녹취 앱 ({token})\n"
     msg.set_content(body, charset="utf-8")
 
-    msg.add_attachment(audio_path.read_bytes(), maintype="audio", subtype="mp4", filename=audio_filename)
+    if audio_path is not None:  # 녹음 파일을 보관하지 않으면(기본) 전사문만 첨부
+        msg.add_attachment(audio_path.read_bytes(), maintype="audio", subtype="mp4", filename=audio_filename)
     if transcript_path is not None:
         msg.add_attachment(
             transcript_path.read_bytes(), maintype="text", subtype="plain", filename=transcript_filename

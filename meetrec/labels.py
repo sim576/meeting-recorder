@@ -87,6 +87,29 @@ def _is_internal(domain: str, internal: set[str]) -> bool:
     return any(domain == d or domain.endswith("." + d) for d in internal)
 
 
+def external_domains(meeting: dict, cfg: dict, my_email: str = "") -> list[str]:
+    """참석자 중 회사 밖(내 메일 도메인·internal_domains가 아닌) 도메인들. 일정이 없는 미팅은 빈 목록."""
+    if not meeting:
+        return []
+    internal = set(cfg.get("internal_domains") or [])
+    if my_email:
+        internal.add(_domain(my_email))
+    return sorted(
+        {
+            d
+            for d in (_domain(e) for e in participant_emails(meeting))
+            if d and d not in _IGNORED_DOMAINS and not _is_internal(d, internal)
+        }
+    )
+
+
+def is_external(meeting: dict | None, cfg: dict, my_email: str = "") -> bool:
+    """외부 미팅인지: 캘린더 일정·콘솔 미팅에 회사 밖 참석자가 있으면 True."""
+    return bool(meeting) and meeting.get("source") in ("calendar", "console") and bool(
+        external_domains(meeting, cfg, my_email)
+    )
+
+
 def participant_emails(meeting: dict) -> list[str]:
     emails = [a.get("email", "") for a in meeting.get("attendees", [])]
     org = (meeting.get("organizer") or {}).get("email", "")
@@ -105,20 +128,11 @@ def classify(meeting: dict, cfg: dict, my_email: str = "", learned: dict[str, st
         meeting.get("source") == "console" and not meeting.get("attendees")
     ):
         return [lcfg["no_event"]]
-    internal = set(cfg.get("internal_domains") or [])
-    if my_email:
-        internal.add(_domain(my_email))
     mapping = cfg.get("domain_labels") or {}
     learned = learned if learned is not None else {}
     unclassified = lcfg["unclassified"]
 
-    external = sorted(
-        {
-            d
-            for d in (_domain(e) for e in participant_emails(meeting))
-            if d and d not in _IGNORED_DOMAINS and not _is_internal(d, internal)
-        }
-    )
+    external = external_domains(meeting, cfg, my_email)
     if not external:
         return [lcfg["internal"]]
 

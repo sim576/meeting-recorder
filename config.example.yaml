@@ -49,6 +49,7 @@ mix:
 hotkey: ctrl+alt+cmd+r
 
 audio:
+  keep: false               # false: 전사문만 보내고 녹음 파일은 전사 후 지움 | true: 메일·폴더에 녹음 파일(m4a)도
   bitrate: 32k
   normalize: true           # 화자별 음량 차이 보정
 

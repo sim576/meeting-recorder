@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from . import audio, labels, mailer, output, proc, transcribe
+from . import audio, labels, mailer, output, prefs, proc, transcribe
 from .config import HISTORY_PATH, JOBS_DIR, LEARNED_LABELS_PATH, load_config
 from .gcal import manual_meeting
 from .google_auth import AuthRequired, get_credentials, gmail_service
@@ -35,11 +35,16 @@ TRANSCRIPT = "transcript.txt"
 
 PROCESSABLE = ("recorded", "compressed", "transcribed", "sent")
 STEP_LABEL = {
-    "recorded": "압축 중",
+    "recorded": "준비 중",
     "compressed": "전사 중",
     "transcribed": "저장·발송 중",
     "sent": "정리 중",
 }
+
+
+def keep_audio(cfg: dict) -> bool:
+    """녹음 파일도 보낼지. 기본은 전사문만 보내고 녹음 파일은 전사가 끝나면 지운다."""
+    return bool((cfg.get("audio") or {}).get("keep", False))
 
 
 def _now_iso() -> str:
@@ -329,7 +334,7 @@ class Worker(threading.Thread):
         pcm = job.file(PCM)
         sr = int(rec.get("samplerate", 48000))
         if not pcm.exists():
-            if job.file(M4A).exists():  # 이전에 압축까지 했던 경우
+            if job.file(M4A).exists() or job.file(WAV16K).exists():  # 이전에 이 단계까지 했던 경우
                 job.set_status("compressed")
                 return True
             raise FileNotFoundError(f"녹음 파일이 없습니다: {pcm}")
@@ -339,7 +344,8 @@ class Worker(threading.Thread):
             notify("미팅 녹취", f"{int(min_sec)}초 미만 녹음이라 저장하지 않고 지웠어요.")
             job.delete()
             return False
-        audio.pcm_to_m4a(pcm, sr, job.file(M4A), cfg["audio"]["bitrate"], cfg["audio"].get("normalize", True))
+        if keep_audio(cfg):  # 보낼 녹음 파일(m4a)은 보관할 때만 만든다
+            audio.pcm_to_m4a(pcm, sr, job.file(M4A), cfg["audio"]["bitrate"], cfg["audio"].get("normalize", True))
         audio.pcm_to_wav16k(pcm, sr, job.file(WAV16K))
         job.set_status("compressed")
         return True
@@ -359,8 +365,12 @@ class Worker(threading.Thread):
         job.data["transcript"] = info  # 전사 언어 (메일 본문에 표시)
         job.file(SEGMENTS).write_text(json.dumps(segments, ensure_ascii=False), encoding="utf-8")
         job.set_status("transcribed")
-        # m4a와 전사 결과가 생겼으니 중간 파일(raw PCM, 16kHz WAV)은 지운다. 발송용 m4a는 발송 확인 전까지 보관.
-        if job.file(M4A).exists():
+        if not keep_audio(cfg):  # 전사문만 남긴다: 녹음 파일은 여기서 모두 지운다
+            for name in (PCM, WAV16K, M4A):
+                job.file(name).unlink(missing_ok=True)
+            log.info("전사 완료, 녹음 파일 삭제: %s", job.id)
+        elif job.file(M4A).exists():
+            # m4a와 전사 결과가 생겼으니 중간 파일(raw PCM, 16kHz WAV)은 지운다. 발송용 m4a는 발송 확인 전까지 보관.
             for name in (PCM, WAV16K):
                 job.file(name).unlink(missing_ok=True)
 
@@ -394,7 +404,8 @@ class Worker(threading.Thread):
             job.save()
         if "folder" in delivery and not job.data.get("saved_folder"):
             self._write_transcript(job)
-            folder = output.save_to_folder(job.data, job.file(M4A), job.file(TRANSCRIPT), cfg)
+            m4a = job.file(M4A) if keep_audio(cfg) and job.file(M4A).exists() else None
+            folder = output.save_to_folder(job.data, m4a, job.file(TRANSCRIPT), cfg)
             job.data["saved_folder"] = str(folder)
             job.save()
             log.info("폴더에 저장: %s", folder)
@@ -408,9 +419,17 @@ class Worker(threading.Thread):
         # 보내는 사람은 항상 연결된 계정, 받는 사람은 설정의 my_email(비어 있으면 연결된 계정)
         my_email = job.data.get("account") or mailer.my_address(svc)
         job.data["account"] = my_email
-        # 받는 사람: 녹음할 때 콘솔에서 고른 주소 → 설정의 my_email → 연결된 계정
+        # 받는 사람: 녹음할 때 콘솔에서 고른 주소(기본 받는 메일) → 설정의 my_email → 연결된 계정
         to_email = job.data.get("recipients") or [(cfg.get("my_email") or "").strip() or my_email]
         job.data["recipients"] = to_email
+        # 외부 미팅이면 팀 계정에도 (설정에서 끄거나 녹음 중에 이번 미팅만 뺄 수 있음). 재시도 중에 바뀌지 않게 처음 정한 값을 쓴다
+        if "team_email" not in job.data:
+            job.data["team_email"] = prefs.team_recipient(
+                job.data.get("meeting"), cfg, my_email, job.data.get("send_team")
+            )
+        team = job.data["team_email"]
+        send_to = list(dict.fromkeys([*to_email, *([team] if team else [])]))
+        job.data["sent_to"] = send_to
 
         # 라벨은 처음 정한 그대로 쓴다 (재시도 중에 바뀌지 않게)
         label_names = job.data.get("label_names") or []
@@ -433,11 +452,14 @@ class Worker(threading.Thread):
         max_bytes = int(float(cfg["mail"]["max_attachment_mb"]) * 1000 * 1000)
         audio_budget = max_bytes - job.file(TRANSCRIPT).stat().st_size - 64 * 1024
 
-        parts = [job.file(p) for p in job.data.get("parts") or []]
-        if not parts or not all(p.exists() for p in parts):
-            parts = audio.split_by_size(job.file(M4A), audio_budget, job.dir, "part")
-            job.data["parts"] = [p.name for p in parts]
-            job.save()
+        if keep_audio(cfg) and job.file(M4A).exists():
+            parts: list[Path | None] = [job.file(p) for p in job.data.get("parts") or []]
+            if not parts or not all(p.exists() for p in parts):
+                parts = audio.split_by_size(job.file(M4A), audio_budget, job.dir, "part")
+                job.data["parts"] = [p.name for p in parts]
+                job.save()
+        else:
+            parts = [None]  # 전사문만 한 통
         total = len(parts)
 
         for i, part_path in enumerate(parts, start=1):
@@ -451,7 +473,7 @@ class Worker(threading.Thread):
                     msg = mailer.build_message(
                         job=job.data,
                         my_email=my_email,
-                        to_email=to_email,
+                        to_email=send_to,
                         part=i,
                         total=total,
                         audio_path=part_path,
@@ -488,7 +510,8 @@ class Worker(threading.Thread):
             "labels": job.data.get("label_names"),
             "message_ids": [s.get("message_id") for s in job.data.get("sent", {}).values()],
             "duration_sec": job.data["recording"].get("duration_sec"),
-            "recipients": job.data.get("recipients"),
+            "recipients": job.data.get("sent_to") or job.data.get("recipients"),
+            "team_email": job.data.get("team_email") or "",
             "account": job.data.get("account"),
             "source": (job.data.get("meeting") or {}).get("source"),
             "folder": job.data.get("saved_folder"),
@@ -504,4 +527,4 @@ class Worker(threading.Thread):
         if n:
             notify("미팅 녹취 발송 완료", f"{job.title}" + (f" ({n}통)" if n > 1 else "") + " — 메일함을 확인하세요.")
         else:
-            notify("미팅 녹취 저장 완료", f"{job.title} — 문서 > 미팅녹취 폴더에 녹음 파일과 전사문을 저장했어요.")
+            notify("미팅 녹취 저장 완료", f"{job.title} — 문서 > 미팅녹취 폴더에 전사문을 저장했어요.")

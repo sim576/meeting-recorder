@@ -122,6 +122,10 @@
   .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .chip .x { border: none; background: none; padding: 0; color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; }
   .add { display: flex; gap: 6px; margin-top: 6px; max-width: 360px; }
+  .team-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; max-width: 360px; }
+  .team-row label { flex: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .team-row input[type=email] { flex: 1; min-width: 0; }
+  #recTeam.off { color: var(--muted); text-decoration: line-through; }
   .links { display: flex; flex-wrap: wrap; gap: 2px 8px; }
   #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--text); color: var(--bg);
     padding: 7px 13px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; font-size: 12px; }
@@ -143,6 +147,7 @@
     </div>
     <div class="rec-info" id="recInfo" hidden>
       <span class="ri-text"><span id="recMode"></span> · 🎤 <span id="recMic"></span></span>
+      <button class="link small" id="recTeam" hidden></button>
       <span class="meter" title="내 목소리 (마이크)">🎙<i><b id="lvMic"></b></i></span>
       <span class="meter" title="맥에서 나는 소리 (화상회의 상대방)">💻<i><b id="lvSys"></b></i></span>
     </div>
@@ -205,6 +210,9 @@
           <div id="mailBox" hidden style="margin-top:6px">
             <div class="chips" id="recipients"></div>
             <div class="add"><input type="email" id="newRecipient" placeholder="받는 메일 추가"><button id="addRecipient">추가</button></div>
+            <div class="team-row small" title="외부 참석자가 있는 미팅의 전사문을 팀 계정에도 보내요. 녹음 중에 이번 미팅만 뺄 수도 있어요.">
+              <label><input type="checkbox" id="teamOn"> 외부 미팅은 팀 계정에도</label>
+              <input type="email" id="teamEmail" placeholder="팀 계정 메일"></div>
           </div>
         </div></div>
       <div class="set-row"><span>캘린더</span><div class="row small" id="calRow"></div></div>
@@ -260,6 +268,12 @@ window.render = function (state) {
     $("recMic").textContent = rec.mic || "-";
     $("lvMic").style.width = Math.round((rec.levels?.mic || 0) * 100) + "%";
     $("lvSys").style.width = Math.round((rec.levels?.sys || 0) * 100) + "%";
+    const tm = rec.team || {};
+    $("recTeam").hidden = !(tm.email && tm.external);
+    $("recTeam").textContent = "📨 팀 계정";
+    $("recTeam").classList.toggle("off", !tm.on);
+    $("recTeam").title = tm.on ? `외부 미팅이라 전사문을 ${tm.email}에도 보내요. 누르면 이번 미팅만 빼요.`
+      : `이번 미팅은 팀 계정(${tm.email})에 보내지 않아요. 누르면 다시 보내요.`;
   } else {
     recBase = null; $("elapsed").textContent = "";
     $("stateText").textContent = state.processing ? "처리 중" : "대기 중";
@@ -314,7 +328,7 @@ function jobHTML(j) {
   if (j.tone === "ok") {
     act = `<span class="ok" title="${esc(j.status)}">✓</span>`
       + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="맥에 보관된 전사문 열기">전사문</button>` : "")
-      + (j.link ? `<button class="link small" data-url="${esc(j.link)}">메일</button>` : "")
+      + (j.link ? `<button class="link small" data-url="${esc(j.link)}" title="받는 사람: ${esc((j.recipients || []).join(", "))}">메일</button>` : "")
       + (j.folder ? `<button class="link small" data-path="${esc(j.folder)}">폴더</button>` : "");
   } else {
     act = `<span class="pill ${j.tone}">${esc(j.status)}</span>`
@@ -376,6 +390,9 @@ function renderSettings(state) {
     return `<span class="chip ${on ? "on" : ""}" data-email="${esc(e)}">${on ? "✓ " : ""}${esc(e)}` +
       (e !== state.account ? `<button class="x" title="목록에서 지우기" data-remove="${esc(e)}">×</button>` : "") + `</span>`;
   }).join(""));
+  const tm = state.team || {};
+  $("teamOn").checked = !!tm.enabled;
+  if (document.activeElement !== $("teamEmail")) $("teamEmail").value = tm.email || "";
   const cal = state.calendar || {};
   setHTML("calRow", cal.source === "google" ? `<span>Google 캘린더</span>`
     : cal.source === "mac" ? `<span>맥 캘린더 앱</span>`
@@ -426,6 +443,11 @@ $("mTitle").addEventListener("keydown", (e) => { if (e.key === "Enter") $("saveM
 $("addRecipient").onclick = () => { const v = $("newRecipient").value.trim(); if (!v) return;
   send({ action: "add_recipient", email: v }); $("newRecipient").value = ""; };
 $("newRecipient").addEventListener("keydown", (e) => { if (e.key === "Enter") $("addRecipient").click(); });
+$("teamOn").onchange = (e) => send({ action: "set_team_enabled", on: e.target.checked });
+$("teamEmail").addEventListener("change", (e) => send({ action: "set_team_email", email: e.target.value.trim() }));
+$("teamEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
+$("recTeam").onclick = () => { if (S && S.recording && S.recording.team)
+  send({ action: "set_team_for_recording", on: !S.recording.team.on }); };
 
 send({ action: "ready" });
 </script>

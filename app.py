@@ -823,7 +823,7 @@ class MeetingRecorderApp(rumps.App):
                 "title": meeting.get("title") or "(미팅 확인 중)",
                 "duration": dur(elapsed),
                 "labels": labels_,
-                "recipients": d.get("recipients") or [],
+                "recipients": d.get("sent_to") or d.get("recipients") or [],
                 "status": status, "tone": tone, "error": error, "link": "",
                 "transcript": _existing(d.get("archived_transcript")),
             })
@@ -870,6 +870,13 @@ class MeetingRecorderApp(rumps.App):
             }
             rinfo = self.job.data.get("recording") or {}
             lv_sys, lv_mic = self.recorder.levels() if hasattr(self.recorder, "levels") else (0.0, 0.0)
+            team_email, team_on = prefs.team()
+            choice = self.job.data.get("send_team")
+            recording["team"] = {
+                "email": team_email,
+                "external": labels.is_external(meeting, self.cfg, self.account or my),
+                "on": team_on if choice is None else bool(choice),
+            }
             recording.update(
                 mode=rinfo.get("mode") or "inperson",
                 mode_detected=rinfo.get("mode_detected") or "",
@@ -927,6 +934,7 @@ class MeetingRecorderApp(rumps.App):
                 f"{s['paused']} · 처리 대기 {s['pending']}건" if s["paused"] and s["pending"] else ""),
             "meetings": {"events": events, "events_note": self._events_note, "console": console_meetings},
             "recipients": {"known": known, "selected": selected},
+            "team": dict(zip(("email", "enabled"), prefs.team())),
             "jobs": self._job_rows(),
             "failing": s["failing"],
             "gave_up": s["gave_up"],
@@ -1023,6 +1031,18 @@ class MeetingRecorderApp(rumps.App):
                     self.job.save()
                 else:
                     prefs.set_default_recipients(cur)
+        elif action == "set_team_email":
+            email = str(msg.get("email") or "").strip().lower()
+            if prefs.set_team_email(email):
+                self._toast = f"외부 미팅 전사문을 {email}에도 보내요" if email else "팀 계정 발송을 껐어요"
+            else:
+                self._toast = "메일 주소 형식이 아니에요"
+        elif action == "set_team_enabled":
+            prefs.set_team_enabled(bool(msg.get("on")))
+        elif action == "set_team_for_recording":  # 이번 미팅만 팀 계정에 보내거나 빼기
+            if self.recorder and self.job:
+                self.job.data["send_team"] = bool(msg.get("on"))
+                self.job.save()
         elif action == "remove_recipient":
             email = str(msg.get("email") or "")
             if self.recorder and self.job and email in (self.job.data.get("recipients") or []):

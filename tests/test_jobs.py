@@ -8,7 +8,7 @@ from email import message_from_bytes, policy
 
 import pytest
 
-from meetrec import jobs
+from meetrec import jobs, prefs
 from meetrec.config import load_config
 
 
@@ -101,8 +101,10 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "get_credentials", lambda interactive=False: object())
     monkeypatch.setattr(jobs, "gmail_service", lambda creds: fake)
     monkeypatch.setattr(jobs, "notify", lambda *a, **k: None)
+    monkeypatch.setattr(prefs, "PREFS_PATH", tmp_path / "console.json")
     cfg = load_config(tmp_path / "none.yaml")
     cfg["domain_labels"] = {"abcbeauty.co.kr": "ABC뷰티"}
+    cfg["audio"]["keep"] = True  # 아래 기존 테스트는 녹음 파일도 보내는 경우 (기본은 전사문만: 맨 아래 테스트)
     cfg["mail"]["max_attachment_mb"] = 1  # 10분 오디오(약 2.4MB) → 3조각
     cfg["delivery"] = "gmail"
     cfg["output_dir"] = str(tmp_path / "out")
@@ -421,3 +423,113 @@ def test_archive_failure_does_not_block_mail(env, monkeypatch):
     job = _transcribed_job(tmp)
     jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
     assert fake.send_calls == 3 and not job.dir.exists(), "보관을 못 해도 메일은 보낸다"
+
+
+# ---- 기본: 녹음 파일 없이 전사문만, 외부 미팅은 팀 계정에도
+
+
+def _transcript_only(cfg):
+    cfg["audio"]["keep"] = False
+    cfg["mail"]["max_attachment_mb"] = 18
+
+
+def test_transcript_only_mail_by_default(env):
+    fake, cfg, tmp = env
+    _transcript_only(cfg)
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+
+    assert len(fake.store) == 1 and not job.dir.exists()
+    m = next(iter(fake.store.values()))
+    assert m["subject"] == "[미팅녹취] ABC뷰티 주간 싱크 | 2026-11-17", "제목 형식은 그대로"
+    assert [n for n, _ in m["attachments"]] == ["2026-11-17_ABC뷰티_주간_싱크_전사문.txt"], "녹음 파일은 첨부하지 않음"
+    assert "안녕하세요 GMV 리뷰하겠습니다" in m["body"]
+
+
+def test_compress_and_transcribe_delete_audio(env, monkeypatch):
+    fake, cfg, tmp = env
+    _transcript_only(cfg)
+    import numpy as np
+
+    jobs.JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    job = jobs.Job.create()
+    (np.zeros(40 * 48000) + 0.01 * 32767).astype("<i2").tofile(job.file(jobs.PCM))
+    job.data["recording"].update(samplerate=48000, started_at="2026-11-17T14:02:00+09:00")
+    job.set_status("recorded")
+    monkeypatch.setattr(jobs.transcribe, "run_whisper",
+                        lambda src, cfg, title: ([{"start": 0.0, "end": 1.0, "text": "테스트"}], {"language": "ko"}))
+    w = jobs.Worker(on_change=lambda: None)
+    assert w._compress(job, cfg)
+    assert not job.file(jobs.M4A).exists(), "보낼 녹음 파일을 만들지 않음"
+    w._transcribe(job, cfg)
+    assert job.status == "transcribed" and job.file(jobs.SEGMENTS).exists()
+    assert not any(job.file(n).exists() for n in (jobs.PCM, jobs.WAV16K, jobs.M4A)), "전사가 끝나면 녹음 파일은 지움"
+
+
+def test_folder_keeps_only_transcript_by_default(env):
+    fake, cfg, tmp = env
+    _transcript_only(cfg)
+    cfg["delivery"] = "folder"
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    folder = next((tmp / "out").iterdir())
+    assert sorted(p.name for p in folder.iterdir() if not p.name.startswith(".")) == [
+        "2026-11-17 ABC뷰티 주간 싱크 전사문.txt"
+    ]
+
+
+def _sent_to(fake) -> list[str]:
+    return [a.strip() for m in fake.store.values() for a in m["to"].split(",")]
+
+
+def test_external_meeting_also_goes_to_team(env):
+    fake, cfg, tmp = env
+    _transcript_only(cfg)
+    prefs.set_team_email("team@example.com")
+    job = _transcribed_job(tmp)  # 참석자에 외부 도메인(abcbeauty.co.kr)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert _sent_to(fake) == ["me@pickycorp.com", "team@example.com"]
+    hist = json.loads((tmp / "history.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert hist["team_email"] == "team@example.com" and "team@example.com" in hist["recipients"]
+
+
+@pytest.mark.parametrize("attendees, source", [
+    ([{"email": "me@pickycorp.com"}, {"email": "kim@pickycorp.com"}], "calendar"),  # 내부 미팅
+    ([], "manual"),  # 캘린더에 없는 미팅
+])
+def test_internal_or_unscheduled_meeting_goes_only_to_default(env, attendees, source):
+    fake, cfg, tmp = env
+    _transcript_only(cfg)
+    prefs.set_team_email("team@example.com")
+    job = _transcribed_job(tmp)
+    job.data["meeting"].update(attendees=attendees, source=source)
+    job.save()
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert _sent_to(fake) == ["me@pickycorp.com"]
+
+
+@pytest.mark.parametrize("enabled, choice, expect_team", [
+    (True, None, True),     # 기본: 외부 미팅은 팀 계정에도
+    (False, None, False),   # 설정에서 끔
+    (True, False, False),   # 이번 미팅만 뺌
+    (False, True, True),    # 설정은 꺼도 이번 미팅만 보냄
+])
+def test_team_mail_is_default_but_optional(env, enabled, choice, expect_team):
+    fake, cfg, tmp = env
+    _transcript_only(cfg)
+    prefs.set_team_email("team@example.com")
+    prefs.set_team_enabled(enabled)
+    job = _transcribed_job(tmp)
+    if choice is not None:
+        job.data["send_team"] = choice
+        job.save()
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert ("team@example.com" in _sent_to(fake)) is expect_team
+
+
+def test_no_team_address_means_no_team_mail(env):
+    fake, cfg, tmp = env
+    _transcript_only(cfg)
+    job = _transcribed_job(tmp)
+    jobs.Worker(on_change=lambda: None)._process(jobs.Job.load(job.dir))
+    assert _sent_to(fake) == ["me@pickycorp.com"]
