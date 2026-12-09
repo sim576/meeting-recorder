@@ -45,7 +45,7 @@ def output_dir(cfg: dict) -> Path:
 def _safe(name: str, limit: int = 60) -> str:
     bad = '\\/:*?"<>|\n\r\t'
     s = "".join(" " if c in bad else c for c in name).strip()
-    return " ".join(s.split())[:limit] or "미팅"
+    return " ".join(s.split())[:limit].rstrip(". ") or "미팅"  # 윈도우는 점·공백으로 끝나는 이름을 못 씀
 
 
 def save_to_folder(job_data: dict, m4a: Path, transcript: Path, cfg: dict) -> Path:

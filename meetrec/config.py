@@ -6,13 +6,19 @@ import copy
 import logging
 import os
 import shutil
+import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import yaml
 
+from .osutil import IS_WINDOWS
+
 APP_NAME = "MeetingRecorder"
-DATA_DIR = Path.home() / "Library" / "Application Support" / APP_NAME
+if IS_WINDOWS:  # 녹음 파일이 커서 로밍되지 않는 LocalAppData에 둔다
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / APP_NAME
+else:
+    DATA_DIR = Path.home() / "Library" / "Application Support" / APP_NAME
 JOBS_DIR = DATA_DIR / "jobs"
 LOG_DIR = DATA_DIR / "logs"
 CONFIG_PATH = DATA_DIR / "config.yaml"
@@ -22,8 +28,14 @@ HISTORY_PATH = LOG_DIR / "history.jsonl"
 LEARNED_LABELS_PATH = DATA_DIR / "label_names.json"  # 도메인 → 자동으로 정한 고객사 라벨 이름
 
 SRC_DIR = Path(__file__).resolve().parent.parent
-# DMG로 배포한 앱(py2app 번들)에서는 RESOURCEPATH = MeetingRecorder.app/Contents/Resources
-BUNDLE_RESOURCES = Path(os.environ["RESOURCEPATH"]) if os.environ.get("RESOURCEPATH") else None
+# DMG로 배포한 앱(py2app 번들)에서는 RESOURCEPATH = MeetingRecorder.app/Contents/Resources,
+# 윈도우 설치본(PyInstaller)에서는 sys._MEIPASS (설치 폴더의 _internal)
+if os.environ.get("RESOURCEPATH"):
+    BUNDLE_RESOURCES: Path | None = Path(os.environ["RESOURCEPATH"])
+elif getattr(sys, "_MEIPASS", None):
+    BUNDLE_RESOURCES = Path(sys._MEIPASS)
+else:
+    BUNDLE_RESOURCES = None
 EXAMPLE_CONFIG = (
     BUNDLE_RESOURCES / "config.example.yaml"
     if BUNDLE_RESOURCES and (BUNDLE_RESOURCES / "config.example.yaml").exists()
@@ -87,6 +99,14 @@ DEFAULTS: dict = {
     "retry_delays_sec": [60, 300, 900],  # 자동 재시도는 이 개수(3번)까지만. 그 뒤엔 앱을 열거나 '다시 시도'를 누를 때
 }
 
+# 윈도우: 받아쓰기는 faster-whisper(CPU), 단축키는 Ctrl+Alt+Shift+R
+WINDOWS_WHISPER_MODEL = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+WINDOWS_HOTKEY = "ctrl+alt+shift+r"
+if IS_WINDOWS:
+    DEFAULTS["whisper"]["model"] = WINDOWS_WHISPER_MODEL
+    DEFAULTS["hotkey"] = WINDOWS_HOTKEY
+    DEFAULTS["capture"] = "wasapi"
+
 
 def setup_environment() -> None:
     """데이터 폴더 생성, PATH 보정, 로깅 설정."""
@@ -94,7 +114,7 @@ def setup_environment() -> None:
         d.mkdir(parents=True, exist_ok=True)
     path = os.environ.get("PATH", "")
     parts = path.split(os.pathsep) if path else []
-    for p in reversed(_EXTRA_PATHS):
+    for p in reversed([] if IS_WINDOWS else _EXTRA_PATHS):
         if p not in parts:
             parts.insert(0, p)
     os.environ["PATH"] = os.pathsep.join(parts)
@@ -140,4 +160,16 @@ def load_config(path: Path | None = None) -> dict:
     cfg = _merge(DEFAULTS, user)
     cfg["domain_labels"] = {str(k).lower().strip(): str(v) for k, v in (cfg.get("domain_labels") or {}).items()}
     cfg["internal_domains"] = [str(d).lower().strip() for d in (cfg.get("internal_domains") or [])]
+    if IS_WINDOWS:
+        _windows_overrides(cfg)
     return cfg
+
+
+def _windows_overrides(cfg: dict) -> None:
+    """맥용 예시 설정을 그대로 복사해 온 경우에도 윈도우에서 동작하도록 맞춘다."""
+    model = str(cfg["whisper"].get("model") or "")
+    if not model or model.startswith("mlx-community/"):  # mlx는 애플 칩 전용
+        cfg["whisper"]["model"] = WINDOWS_WHISPER_MODEL
+    if "cmd" in str(cfg.get("hotkey") or "").lower():
+        cfg["hotkey"] = WINDOWS_HOTKEY
+    cfg["capture"] = "wasapi"
