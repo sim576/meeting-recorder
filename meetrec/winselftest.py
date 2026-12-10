@@ -38,10 +38,9 @@ def _imports() -> dict:
 
     from meetrec import __version__
 
-    return {"app": __version__, "av": av.__version__, "ctranslate2": ctranslate2.__version__,
-            "faster_whisper": faster_whisper.__version__, "googleapiclient": googleapiclient.__version__,
-            "pillow": PIL.__version__, "pyaudiowpatch": getattr(pyaudiowpatch, "__version__", "?"),
-            "webview": getattr(webview, "__version__", "?")}
+    mods = {"av": av, "ctranslate2": ctranslate2, "faster_whisper": faster_whisper, "googleapiclient": googleapiclient,
+            "pillow": PIL, "pyaudiowpatch": pyaudiowpatch, "webview": webview}
+    return {"app": __version__, **{k: str(getattr(m, "__version__", "?")) for k, m in mods.items()}}
 
 
 def _google_docs() -> str:
