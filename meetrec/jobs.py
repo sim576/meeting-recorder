@@ -24,6 +24,7 @@ from .config import HISTORY_PATH, JOBS_DIR, LEARNED_LABELS_PATH, load_config
 from .gcal import manual_meeting
 from .google_auth import AuthRequired, get_credentials, gmail_service
 from .notify import notify
+from .osutil import IS_WINDOWS
 
 log = logging.getLogger(__name__)
 
@@ -360,7 +361,7 @@ class Worker(threading.Thread):
             if job.file(PCM).exists():
                 audio.pcm_to_wav16k(job.file(PCM), int(job.data["recording"]["samplerate"]), src)
             else:  # 원본 PCM이 없으면 압축본(m4a)에서 만든다
-                proc.run([audio.AFCONVERT, "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(job.file(M4A)), str(src)])
+                audio.to_wav16k(job.file(M4A), src)
         segments, info = transcribe.run_whisper(src, cfg, job.title)
         job.data["transcript"] = info  # 전사 언어 (메일 본문에 표시)
         job.file(SEGMENTS).write_text(json.dumps(segments, ensure_ascii=False), encoding="utf-8")
@@ -394,8 +395,9 @@ class Worker(threading.Thread):
             except OSError as e:  # '문서' 폴더 접근 거부 등: 보관만 못 하고 발송은 계속한다
                 log.warning("전사문 보관 실패 (발송은 계속): %s", e)
                 if not job.data.get("archive_error"):
-                    notify("미팅 녹취", f"{job.title}: 전사문을 보관 폴더에 저장하지 못했어요. "
-                           "시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 '문서' 접근을 허용해 주세요.")
+                    notify("미팅 녹취", f"{job.title}: 전사문을 보관 폴더에 저장하지 못했어요. " + (
+                        "'문서' 폴더에 저장할 수 있는지 확인해 주세요." if IS_WINDOWS else
+                        "시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 '문서' 접근을 허용해 주세요."))
                 job.data["archive_error"] = str(e)[:300]
             else:
                 job.data["archived_transcript"] = str(path)

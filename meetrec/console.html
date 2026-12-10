@@ -21,7 +21,7 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; }
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; }
   main { max-width: 620px; margin: 0 auto; padding: 14px 14px 20px; display: grid; gap: 10px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
@@ -149,7 +149,7 @@
       <span class="ri-text"><span id="recMode"></span> · 🎤 <span id="recMic"></span></span>
       <button class="link small" id="recTeam" hidden></button>
       <span class="meter" title="내 목소리 (마이크)">🎙<i><b id="lvMic"></b></i></span>
-      <span class="meter" title="맥에서 나는 소리 (화상회의 상대방)">💻<i><b id="lvSys"></b></i></span>
+      <span class="meter" id="sysMeter" title="맥에서 나는 소리 (화상회의 상대방)">💻<i><b id="lvSys"></b></i></span>
     </div>
     <div class="volume" id="volumeRow" hidden>🔈 <span id="volumeLabel">듣는 소리</span>
       <input type="range" id="volume" min="0" max="100" step="1"> <span id="volumeVal"></span></div>
@@ -183,8 +183,8 @@
     <div class="note" id="audioNote" hidden></div>
     <div class="help" id="modeHelp" hidden>
       <p>• 화상회의(Google Meet·Teams·Zoom)가 마이크를 쓰고 있으면 <b>비대면</b>, 아니면 <b>대면</b>으로 자동 선택돼요. 녹음 중에 화상회의에 들어가도 비대면으로 바뀌어요.</p>
-      <p>• 형태마다 마지막에 고른 마이크를 기억해요. 그 마이크가 연결돼 있지 않으면 맥북 마이크를 써요.</p>
-      <p>• 어느 형태든 내 목소리와 맥에서 나는 소리(화상회의 상대방)를 함께 녹음해요.</p>
+      <p>• 형태마다 마지막에 고른 마이크를 기억해요. 그 마이크가 연결돼 있지 않으면 <span class="pc-mic">맥북</span> 마이크를 써요.</p>
+      <p>• 어느 형태든 내 목소리와 <span class="pc">맥</span>에서 나는 소리(화상회의 상대방)를 함께 녹음해요.</p>
       <p id="modeReason"></p>
     </div>
   </section>
@@ -226,7 +226,16 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const send = (msg) => window.webkit.messageHandlers.meetrec.postMessage(JSON.stringify(msg));
+// 앱으로 보내기: 맥은 WKWebView, 윈도우는 pywebview (준비되기 전에 보낸 것은 모아 두었다가 보낸다)
+let pending = [];
+const send = (msg) => {
+  const s = JSON.stringify(msg);
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.meetrec)
+    return window.webkit.messageHandlers.meetrec.postMessage(s);
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.post) return window.pywebview.api.post(s);
+  pending.push(s);
+};
+window.addEventListener("pywebviewready", () => { const q = pending; pending = []; q.forEach((s) => window.pywebview.api.post(s)); });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
   return (h ? h + ":" + String(m).padStart(2,"0") : String(m).padStart(2,"0")) + ":" + String(s).padStart(2,"0"); };
@@ -249,6 +258,10 @@ function toast(text) { const t = $("toast"); t.textContent = text; t.classList.a
 
 window.render = function (state) {
   S = state;
+  const pc = state.computer || "맥";  // 화면에 쓰는 컴퓨터 이름 (맥 / PC)
+  document.querySelectorAll(".pc").forEach((e) => { e.textContent = pc; });
+  document.querySelectorAll(".pc-mic").forEach((e) => { e.textContent = pc === "맥" ? "맥북" : "기본"; });
+  $("sysMeter").title = `${pc}에서 나는 소리 (화상회의 상대방)`;
   // 한 번만 적용할 값: 다시 그릴 때(미팅을 직접 고를 때 등) 또 적용되면 고른 미팅이 되돌아가므로 쓰고 지운다
   if (state.toast) { toast(state.toast); delete state.toast; }
   if (state.select_key) { selected = state.select_key; delete state.select_key; }
@@ -327,12 +340,12 @@ function jobHTML(j) {
   let act = "";
   if (j.tone === "ok") {
     act = `<span class="ok" title="${esc(j.status)}">✓</span>`
-      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="맥에 보관된 전사문 열기">전사문</button>` : "")
+      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="${S && S.computer || "맥"}에 보관된 전사문 열기">전사문</button>` : "")
       + (j.link ? `<button class="link small" data-url="${esc(j.link)}" title="받는 사람: ${esc((j.recipients || []).join(", "))}">메일</button>` : "")
       + (j.folder ? `<button class="link small" data-path="${esc(j.folder)}">폴더</button>` : "");
   } else {
     act = `<span class="pill ${j.tone}">${esc(j.status)}</span>`
-      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="맥에 보관된 전사문 열기">전사문</button>` : "");
+      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="${S && S.computer || "맥"}에 보관된 전사문 열기">전사문</button>` : "");
   }
   return `<div class="job"><span class="when">${esc(j.when)}</span><span class="title" title="${esc(j.title)}">${esc(j.title)}</span>
     <span class="dur">${esc(j.duration)}</span><span class="act">${act}</span>
@@ -348,7 +361,7 @@ function renderAudio(a) {
   for (const [id, val] of [["inSel", a.input], ["outSel", a.output]]) {
     const el = $(id); if (document.activeElement !== el && el.value !== val) el.value = val;
   }
-  const tap = S && S.capture === "tap";
+  const tap = S && (S.capture === "tap" || S.capture === "wasapi");  // 듣는 기기를 고를 필요 없는 방식
   $("outWrap").hidden = tap;
   const notes = (a.notes || []).filter((n) => !tap || n.includes("마이크"));
   $("audioNote").hidden = !notes.length; $("audioNote").textContent = notes.join(" · ");

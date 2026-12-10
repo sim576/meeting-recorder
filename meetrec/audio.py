@@ -1,12 +1,14 @@
 """녹음 압축(모노 AAC m4a), Whisper용 16kHz WAV 변환, 용량 기준 분할.
 
-ffmpeg 없이 macOS 기본 도구(afconvert, afinfo)와 numpy만 쓴다 — 별도 설치 없이 동작하도록.
+맥: ffmpeg 없이 macOS 기본 도구(afconvert, afinfo)와 numpy만 쓴다 — 별도 설치 없이 동작하도록.
+윈도우: PyAV(audio_av.py)로 같은 결과를 만든다.
 """
 
 from __future__ import annotations
 
 import logging
 import math
+import os
 import re
 import subprocess
 import wave
@@ -15,8 +17,12 @@ from pathlib import Path
 import numpy as np
 
 from . import proc
+from .osutil import IS_MAC
 
 log = logging.getLogger(__name__)
+
+# afconvert(맥 기본 도구) 또는 av(PyAV). 테스트에서 MEETREC_AUDIO_BACKEND=av로 맥에서도 윈도우 방식을 확인할 수 있다.
+BACKEND = "afconvert" if IS_MAC and os.environ.get("MEETREC_AUDIO_BACKEND") != "av" else "av"
 
 AFCONVERT = "/usr/bin/afconvert"
 AFINFO = "/usr/bin/afinfo"
@@ -79,6 +85,11 @@ def pcm_to_wav(pcm: Path, samplerate: int, out: Path, normalize: bool = False) -
 
 
 def pcm_to_m4a(pcm: Path, samplerate: int, out: Path, bitrate: str = "32k", normalize: bool = True) -> Path:
+    if BACKEND == "av":
+        from . import audio_av
+
+        gains = _normalize_gains(pcm, samplerate) if normalize and pcm.stat().st_size else None
+        return audio_av.pcm_to_m4a(pcm, samplerate, out, _bitrate_bps(bitrate), gains)
     wav = out.with_name(out.stem + ".src.wav")
     tmp = out.with_name(out.stem + ".tmp.m4a")
     try:
@@ -92,6 +103,10 @@ def pcm_to_m4a(pcm: Path, samplerate: int, out: Path, bitrate: str = "32k", norm
 
 
 def pcm_to_wav16k(pcm: Path, samplerate: int, out: Path) -> Path:
+    if BACKEND == "av":
+        from . import audio_av
+
+        return audio_av.pcm_to_wav16k(pcm, samplerate, out)
     wav = out.with_name(out.stem + ".src.wav")
     tmp = out.with_name(out.stem + ".tmp.wav")
     try:
@@ -104,7 +119,24 @@ def pcm_to_wav16k(pcm: Path, samplerate: int, out: Path) -> Path:
     return out
 
 
+def to_wav16k(src: Path, out: Path) -> Path:
+    """압축된 녹음(m4a) → 16kHz 모노 WAV (원본 PCM이 없을 때 전사용)."""
+    if BACKEND == "av":
+        from . import audio_av
+
+        return audio_av.to_wav16k(src, out)
+    _run([AFCONVERT, "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(src), str(out)])
+    return out
+
+
 def duration_sec(path: Path) -> float:
+    if BACKEND == "av":
+        from . import audio_av
+
+        try:
+            return audio_av.duration_sec(path)
+        except Exception as e:
+            raise AudioError(str(e)) from e
     r = subprocess.run([AFINFO, str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     m = re.search(r"estimated duration:\s*([\d.]+)", r.stdout)
     if r.returncode != 0 or not m:
@@ -114,6 +146,13 @@ def duration_sec(path: Path) -> float:
 
 def split_by_size(src: Path, max_bytes: int, out_dir: Path, stem: str) -> list[Path]:
     """src(m4a)가 max_bytes 이하면 그대로, 넘으면 같은 길이로 나눠 다시 압축한다."""
+    if BACKEND == "av":
+        from . import audio_av
+
+        try:
+            return audio_av.split_by_size(src, max_bytes, out_dir, stem)
+        except ValueError as e:
+            raise AudioError(str(e)) from e
     size = src.stat().st_size
     if size <= max_bytes:
         return [src]

@@ -16,6 +16,7 @@ CALL_APPS: list[tuple[str, str]] = [
     ("company.thebrowser", "Google Meet (Arc)"),
     ("com.microsoft.edgemac", "Google Meet (Edge)"),
     ("com.brave.Browser", "Google Meet (Brave)"),
+    ("com.naver.Whale", "Google Meet (Whale)"),
     ("org.mozilla.firefox", "Google Meet (Firefox)"),
     ("com.microsoft.teams", "Microsoft Teams"),
     ("us.zoom", "Zoom"),

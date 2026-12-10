@@ -1,0 +1,13 @@
+# 윈도우판 (pip install -r requirements-windows.txt)
+numpy>=1.26
+PyYAML>=6.0
+google-api-python-client>=2.150
+google-auth>=2.35
+google-auth-oauthlib>=1.2
+google-auth-httplib2>=0.2
+faster-whisper>=1.1
+av>=12
+PyAudioWPatch>=0.2.12
+pywebview>=5.0
+pystray>=0.19
+Pillow>=10

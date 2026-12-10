@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import CREDENTIALS_PATH, TOKEN_PATH
+from .osutil import documents_dir
 
 DEFAULT_DIR = "~/Documents/미팅녹취"
 
@@ -39,7 +40,10 @@ def resolve_delivery(cfg: dict) -> list[str]:
 
 
 def output_dir(cfg: dict) -> Path:
-    return Path(os.path.expanduser(str(cfg.get("output_dir") or DEFAULT_DIR)))
+    d = str(cfg.get("output_dir") or DEFAULT_DIR)
+    if d.replace("\\", "/").startswith("~/Documents/"):  # 윈도우는 '문서' 폴더가 OneDrive 아래일 수 있다
+        return documents_dir() / d.replace("\\", "/")[len("~/Documents/"):]
+    return Path(os.path.expanduser(d))
 
 
 def _safe(name: str, limit: int = 60) -> str:

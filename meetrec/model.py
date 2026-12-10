@@ -27,7 +27,11 @@ def is_ready(repo: str) -> bool:
         from huggingface_hub import try_to_load_from_cache
 
         cfg = try_to_load_from_cache(repo, "config.json")
-        weights = try_to_load_from_cache(repo, "weights.safetensors") or try_to_load_from_cache(repo, "weights.npz")
+        weights = (  # mlx(맥): weights.*, faster-whisper(윈도우): model.bin
+            try_to_load_from_cache(repo, "weights.safetensors")
+            or try_to_load_from_cache(repo, "weights.npz")
+            or try_to_load_from_cache(repo, "model.bin")
+        )
         return isinstance(cfg, str) and isinstance(weights, str)
     except Exception:
         return False

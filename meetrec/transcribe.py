@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 from . import proc
 from .config import SRC_DIR
+from .osutil import IS_MAC, IS_WINDOWS
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +40,34 @@ def _bundled_python() -> bool:
     return bool(getattr(sys, "frozen", False)) and ".app/Contents/" in str(exe)
 
 
+def backend() -> str:
+    """mlx(애플 칩, 맥) 또는 fw(faster-whisper CPU, 윈도우). MEETREC_WHISPER_BACKEND=fw로 맥에서도 확인할 수 있다."""
+    want = os.environ.get("MEETREC_WHISPER_BACKEND", "")
+    if want in ("mlx", "fw"):
+        return want
+    return "mlx" if IS_MAC else "fw"
+
+
+def worker_command(args: list[str]) -> tuple[list[str], dict]:
+    """전사 프로세스 실행 명령과 추가 인자 (윈도우 설치본은 자기 자신을 --transcribe-worker로 실행)."""
+    module = "meetrec.transcribe_worker" if backend() == "mlx" else "meetrec.transcribe_worker_fw"
+    env = dict(os.environ)
+    env.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    kwargs: dict = {"env": env}
+    if getattr(sys, "frozen", False) and not IS_MAC:  # PyInstaller로 묶은 윈도우 앱
+        cmd = [sys.executable, "--transcribe-worker", *args]
+    else:
+        cmd = [sys.executable, "-m", module, *args]
+        env["PYTHONPATH"] = os.pathsep.join([str(SRC_DIR)] + [p for p in sys.path if p])
+        kwargs["cwd"] = str(SRC_DIR)
+        if _bundled_python():  # DMG 앱(py2app 독립 번들) 안의 파이썬
+            env["PYTHONHOME"] = sys.prefix
+            env.pop("PYTHONUTF8", None)
+    if IS_WINDOWS:  # 창 없이, 낮은 우선순위로 (전사 중에도 노트북이 느려지지 않게)
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+    return cmd, kwargs
+
+
 def run_whisper(wav16k: Path, cfg: dict, meeting_title: str = "") -> tuple[list[dict], dict]:
     """전사 결과 (정리된 구간 목록, {"language", "auto", "detection"})."""
     wcfg = cfg["whisper"]
@@ -52,16 +82,8 @@ def run_whisper(wav16k: Path, cfg: dict, meeting_title: str = "") -> tuple[list[
         opts_path = Path(td) / "opts.json"
         out_path = Path(td) / "out.json"
         opts_path.write_text(json.dumps(opts, ensure_ascii=False), encoding="utf-8")
-        env = dict(os.environ)
-        env["PYTHONPATH"] = os.pathsep.join([str(SRC_DIR)] + [p for p in sys.path if p])
-        if _bundled_python():  # DMG 앱(py2app 독립 번들) 안의 파이썬
-            env["PYTHONHOME"] = sys.prefix
-            env.pop("PYTHONUTF8", None)
-        r = proc.run(  # 잠자기에 들어가면 멈출 수 있게
-            [sys.executable, "-m", "meetrec.transcribe_worker", str(wav16k), str(out_path), str(opts_path)],
-            cwd=str(SRC_DIR),
-            env=env,
-        )
+        cmd, kwargs = worker_command([str(wav16k), str(out_path), str(opts_path)])
+        r = proc.run(cmd, **kwargs)  # 잠자기에 들어가면 멈출 수 있게
         if r.returncode != 0 or not out_path.exists():
             raise TranscribeError(f"전사 실패 (code {r.returncode}): {r.stderr[-1500:]}")
         data = json.loads(out_path.read_text(encoding="utf-8"))
