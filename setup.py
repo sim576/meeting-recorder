@@ -4,7 +4,13 @@
 .app 형태여야 macOS가 마이크 권한을 이 앱 이름으로 안정적으로 관리한다.
 """
 
+import re
+from pathlib import Path
+
 from setuptools import setup
+
+# 앱 정보(Finder '정보 가져오기')에 보이는 버전 = meetrec/__init__.py의 버전
+VERSION = re.search(r'__version__ = "([^"]+)"', (Path(__file__).parent / "meetrec" / "__init__.py").read_text()).group(1)
 
 OPTIONS = {
     "argv_emulation": False,
@@ -13,8 +19,8 @@ OPTIONS = {
         "CFBundleName": "MeetingRecorder",
         "CFBundleDisplayName": "미팅 녹취",
         "CFBundleIdentifier": "com.picky.meetingrecorder",
-        "CFBundleShortVersionString": "1.0.0",
-        "CFBundleVersion": "1.0.0",
+        "CFBundleShortVersionString": VERSION,
+        "CFBundleVersion": VERSION,
         "LSUIElement": False,  # Dock에도 아이콘 표시 (클릭 = 녹음 시작/종료)
         # 로그인 시 자동 실행돼도 한글(UTF-8)을 다루도록
         "LSEnvironment": {"LANG": "en_US.UTF-8", "LC_CTYPE": "en_US.UTF-8", "PYTHONUTF8": "1"},
