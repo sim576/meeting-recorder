@@ -21,7 +21,7 @@ from AppKit import NSApplication, NSMenu, NSMenuItem
 from Foundation import NSObject
 from PyObjCTools import AppHelper
 
-from meetrec import appicon, audiodev, callmode, devices, dialogs, labels, maccal, output, output_switch, prefs
+from meetrec import appicon, audiodev, callmode, devices, dialogs, i18n, labels, maccal, output, output_switch, prefs
 from meetrec.display import meter as _meter, short_when as _short_when
 from meetrec.config import (
     CONFIG_PATH,
@@ -39,6 +39,7 @@ from meetrec.config import (
 from meetrec.gcal import console_meeting, find_current_events, list_events, manual_meeting
 from meetrec.google_auth import AuthRequired, get_credentials, gmail_service, has_client_secret
 from meetrec.hotkey import GlobalHotKey
+from meetrec.i18n import tr
 from meetrec import transcribe
 from meetrec.jobs import PCM, PROCESSABLE, STEP_LABEL, Job, Worker, all_jobs, recover_interrupted
 from meetrec.mailer import my_address
@@ -193,6 +194,8 @@ class MeetingRecorderApp(rumps.App):
             None,
             rumps.MenuItem("종료", callback=self.on_quit),
         ]
+        self._fixed_items = [(i, i.title) for i in self.menu.values() if isinstance(i, rumps.MenuItem)]
+        self._translate_menu()
 
         n = recover_interrupted()
         if n:
@@ -241,20 +244,34 @@ class MeetingRecorderApp(rumps.App):
             log.exception("마이크 권한 확인 실패")
             return True
 
+    # ------------------------------------------------------------------ 화면 언어
+    def _translate_menu(self) -> None:
+        for item, ko in self._fixed_items:
+            item.title = tr(ko)
+
+    def set_language(self, code: str) -> None:
+        """콘솔의 EN/KR 버튼: 화면·메뉴·알림 언어를 바꾸고 기억한다."""
+        prefs.set_language(i18n.set_lang(code))
+        self._translate_menu()
+        self._install_app_menu()
+        if self.console is not None:
+            self.console.retitle()
+        self.refresh()
+
     # ------------------------------------------------------------------ 화면 갱신
     def refresh(self):
         hk = f"  ({self.hotkey_label})" if self.hotkey_label else ""
         s = self.worker.summary()
         if self.recorder:
-            self.toggle_item.title = f"녹음 종료{hk}"
+            self.toggle_item.title = tr(f"녹음 종료{hk}")
             title = self.job.title if self.job and self.job.data.get("meeting") else "일정 확인 중…"
-            self.status_item.title = f"녹음 중: {title}"
+            self.status_item.title = tr(f"녹음 중: {title}")
         else:
-            self.toggle_item.title = f"녹음 시작{hk}"
+            self.toggle_item.title = tr(f"녹음 시작{hk}")
             if s["current"]:
-                self.status_item.title = f"처리 중: {s['current'][0]} ({s['current'][1]})"
+                self.status_item.title = tr(f"처리 중: {s['current'][0]} ({s['current'][1]})")
             else:
-                self.status_item.title = "대기 중"
+                self.status_item.title = tr("대기 중")
             if s["current"]:
                 self.title = ICON_BUSY
             elif s["failing"]:
@@ -263,10 +280,10 @@ class MeetingRecorderApp(rumps.App):
                 self.title = ICON_IDLE
         if s["pending"]:
             fail = f", 재시도 대기 {s['failing']}건" if s["failing"] else ""
-            self.queue_item.title = f"처리 대기 {s['pending']}건{fail}"
+            self.queue_item.title = tr(f"처리 대기 {s['pending']}건{fail}")
         else:
-            self.queue_item.title = "처리 대기 없음"
-        self.google_item.title = "Google 계정 다시 연결…" if TOKEN_PATH.exists() else "Google 계정 연결…"
+            self.queue_item.title = tr("처리 대기 없음")
+        self.google_item.title = tr("Google 계정 다시 연결…" if TOKEN_PATH.exists() else "Google 계정 연결…")
         self._update_dock(s)
         if self.console is not None and self.console.is_visible():
             self.push_console()
@@ -562,7 +579,7 @@ class MeetingRecorderApp(rumps.App):
         self.open_console()
 
     def _menu_item(self, title: str, key: str | None = None, callback=None, shortcut: str = "") -> NSMenuItem:
-        item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, "runAction:" if callback else None, shortcut)
+        item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr(title), "runAction:" if callback else None, shortcut)
         if callback:
             item.setTarget_(self._menu_target)
             item.setRepresentedObject_(key)
@@ -598,7 +615,7 @@ class MeetingRecorderApp(rumps.App):
             main = NSMenu.alloc().init()
             app_item = NSMenuItem.alloc().init()
             main.addItem_(app_item)
-            sub = NSMenu.alloc().initWithTitle_("미팅 녹취")
+            sub = NSMenu.alloc().initWithTitle_(tr("미팅 녹취"))
             sub.setAutoenablesItems_(False)
             sub.addItem_(self._menu_item("콘솔 열기", "m_console", self.open_console, "0"))
             sub.addItem_(self._menu_item("녹음 시작/종료", "m_toggle", self.on_toggle))
@@ -955,7 +972,7 @@ class MeetingRecorderApp(rumps.App):
             state["toast"], self._toast = self._toast, None
         if self._select_key:
             state["select_key"], self._select_key = self._select_key, None
-        return state
+        return i18n.localize_state(state)
 
     def on_console_message(self, msg: dict) -> None:
         AppHelper.callAfter(self._handle_console, msg)
@@ -968,6 +985,8 @@ class MeetingRecorderApp(rumps.App):
         log.info("콘솔: %s", action)
         if action == "ready":
             pass
+        elif action == "set_language":
+            self.set_language(str(msg.get("lang") or ""))
         elif action == "start":
             if not self.recorder:
                 key = str(msg.get("key") or "auto")
@@ -1473,6 +1492,7 @@ def main():
     setup_environment()
     _install_error_logging()
     ensure_config_file()
+    i18n.set_lang(prefs.language())
     global _LOCK
     _LOCK = _single_instance_lock()  # 프로세스가 끝날 때까지 잠금 유지
     import locale

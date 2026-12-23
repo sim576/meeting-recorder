@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from meetrec import jobs, prefs, winapp
+from meetrec import i18n, jobs, prefs, winapp
 from meetrec.config import load_config
 
 
@@ -146,3 +146,19 @@ def test_open_path_only_inside_output(app, monkeypatch, tmp_path):
     outside.write_text("x")
     app._handle_console({"action": "open_path", "path": str(outside)})
     assert opened == []
+
+
+def test_language_button_switches_state_and_is_saved(app):
+    try:
+        app._handle_console({"action": "set_language", "lang": "en"})
+        app._events_note = "일정을 불러오지 못했어요"
+        app._handle_console({"action": "add_recipient", "email": "아님"})
+        state = app.console_state()
+        assert state["lang"] == "en" and prefs.language() == "en"
+        assert state["toast"] == "That's not a valid email address"
+        assert state["meetings"]["events_note"] == "Couldn't load your calendar"
+        app._handle_console({"action": "set_language", "lang": "ko"})
+        assert app.console_state()["meetings"]["events_note"] == "일정을 불러오지 못했어요"  # 저장된 문구도 바로 되돌아옴
+        assert prefs.language() == "ko"
+    finally:
+        i18n.set_lang("ko")

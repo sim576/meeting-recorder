@@ -13,6 +13,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 from .config import CREDENTIALS_PATH, TOKEN_PATH
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ def get_credentials(interactive: bool = False) -> Credentials:
             open_browser=True,
             timeout_seconds=600,
             authorization_prompt_message="",
-            success_message="연결이 완료되었습니다. 이 창을 닫아도 됩니다.",
+            success_message=tr("연결이 완료되었습니다. 이 창을 닫아도 됩니다."),
         )
         if not creds:
             raise AuthRequired("승인이 완료되지 않았습니다")

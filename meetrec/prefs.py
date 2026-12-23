@@ -163,6 +163,17 @@ def add_recipient(email: str) -> bool:
     return True
 
 
+def language() -> str:
+    """화면 언어 ("ko" / "en"). 고른 적이 없으면 한국어."""
+    return str(load().get("language") or "ko")
+
+
+def set_language(code: str) -> None:
+    data = load()
+    data["language"] = code
+    save(data)
+
+
 def team() -> tuple[str, bool]:
     """(팀 계정 메일, 외부 미팅 전사문을 팀 계정에도 보낼지). 주소를 넣기 전에는 ("", True)."""
     data = load()

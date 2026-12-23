@@ -22,7 +22,7 @@
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; }
-  main { max-width: 620px; margin: 0 auto; padding: 14px 14px 20px; display: grid; gap: 10px; }
+  main { max-width: 620px; margin: 0 auto; padding: 14px 14px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
     border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; flex: none; }
@@ -42,8 +42,13 @@
   .spacer { flex: 1; }
   kbd { font: 11px -apple-system, sans-serif; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
 
+  /* 화면 언어 */
+  .topbar { display: flex; justify-content: flex-end; margin-bottom: -4px; }
+  .topbar .seg button { padding: 1px 9px; font-size: 11px; }
+  html[lang=ko] .en, html[lang=en] .ko { display: none; }
+
   /* 상단: 상태 + 녹음 버튼 */
-  .hero { display: grid; gap: 6px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .hero-top { display: flex; align-items: center; gap: 12px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
   .hero.recording .dot { background: var(--rec); animation: pulse 1.4s ease-in-out infinite; }
@@ -57,8 +62,8 @@
   .big { font-weight: 600; padding: 8px 16px; border-radius: 10px; }
   .big.start { background: var(--accent); border-color: var(--accent); color: #fff; }
   .big.stop { background: var(--rec); border-color: var(--rec); color: #fff; }
-  .rec-info { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; padding-left: 22px; }
-  .rec-info .ri-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rec-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--muted); font-size: 12px; padding-left: 22px; }
+  .rec-info .ri-text { flex: 1 1 150px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rec-info .meter { flex: none; }
   .meter { display: inline-flex; align-items: center; gap: 4px; }
   .meter i { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; }
@@ -71,7 +76,7 @@
 
   /* 미팅 고르기 */
   .head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
-  .opts { display: grid; gap: 2px; }
+  .opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .opt { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; min-height: 30px; }
   .opt:hover { background: var(--chip); }
   .opt.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
@@ -135,6 +140,8 @@
 </head>
 <body>
 <main>
+  <div class="topbar"><div class="seg" id="langSeg" role="group" aria-label="Language">
+    <button data-lang="en" lang="en" title="English">EN</button><button data-lang="ko" title="한국어">KR</button></div></div>
   <!-- 상태 + 녹음 버튼 -->
   <section class="card hero" id="hero">
     <div class="hero-top">
@@ -184,9 +191,12 @@
     </div>
     <div class="note" id="audioNote" hidden></div>
     <div class="help" id="modeHelp" hidden>
-      <p>• 화상회의(Google Meet·Teams·Zoom)가 마이크를 쓰고 있으면 <b>비대면</b>, 아니면 <b>대면</b>으로 자동 선택돼요. 녹음 중에 화상회의에 들어가도 비대면으로 바뀌어요.</p>
-      <p>• 형태마다 마지막에 고른 마이크를 기억해요. 그 마이크가 연결돼 있지 않으면 <span class="pc-mic">맥북</span> 마이크를 써요.</p>
-      <p>• 어느 형태든 내 목소리와 <span class="pc">맥</span>에서 나는 소리(화상회의 상대방)를 함께 녹음해요.</p>
+      <p class="ko">• 화상회의(Google Meet·Teams·Zoom)가 마이크를 쓰고 있으면 <b>비대면</b>, 아니면 <b>대면</b>으로 자동 선택돼요. 녹음 중에 화상회의에 들어가도 비대면으로 바뀌어요.</p>
+      <p class="ko">• 형태마다 마지막에 고른 마이크를 기억해요. 그 마이크가 연결돼 있지 않으면 <span class="pc-mic">맥북</span> 마이크를 써요.</p>
+      <p class="ko">• 어느 형태든 내 목소리와 <span class="pc">맥</span>에서 나는 소리(화상회의 상대방)를 함께 녹음해요.</p>
+      <p class="en">• <b>Online</b> is picked when a video call (Google Meet, Teams, Zoom) is using the mic, otherwise <b>In person</b>. It also switches if you join a call while recording.</p>
+      <p class="en">• The last mic you chose is remembered for each type. If it isn't connected, the <span class="pc-mic">MacBook</span> mic is used.</p>
+      <p class="en">• Either way, your voice and the sound from your <span class="pc">Mac</span> (the other side of the call) are both recorded.</p>
       <p id="modeReason"></p>
     </div>
   </section>
@@ -246,6 +256,68 @@ window.addEventListener("error", (e) => {  // 화면 오류는 앱 로그에 남
   try { send({ action: "js_error", message: String(e.message || e.error || "").slice(0, 300), line: e.lineno || 0 }); } catch (_) {}
 });
 
+// ---------------- 화면 언어: 한국어 문구를 그대로 열쇠로 쓴다. {0}, {1}은 넣을 값.
+const EN = {
+  "대기 중": "Idle", "처리 중": "Processing", "녹음 중": "Recording", "일정 확인 중…": "Checking your calendar…",
+  "● 녹음 시작": "● Start recording", "■ 녹음 종료": "■ Stop recording",
+  "단축키 {0}": "Shortcut {0}", "{0} 또는 노트북을 덮어도 종료돼요": "{0}, or just close the lid",
+  "내 목소리 (마이크)": "Your voice (mic)", "맥에서 나는 소리 (화상회의 상대방)": "Sound from your Mac (the other side)",
+  "{0}에서 나는 소리 (화상회의 상대방)": "Sound from your {0} (the other side)",
+  "듣는 소리": "Volume", "듣는 소리 ({0})": "Volume ({0})",
+  "📨 팀 계정": "📨 Team account",
+  "외부 미팅이라 전사문을 {0}에도 보내요. 누르면 이번 미팅만 빼요.": "External meeting, so the transcript also goes to {0}. Click to skip it this time.",
+  "이번 미팅은 팀 계정({0})에 보내지 않아요. 누르면 다시 보내요.": "This one won't go to the team account ({0}). Click to include it.",
+  "이번 미팅 전사문을 {0} {1}명 모두에게 보내요. 누르면 빼요.": "This transcript goes to all {1} people in {0}. Click to turn off.",
+  "누르면 이번 미팅 전사문을 {0} {1}명 모두에게도 보내요.": "Click to send this transcript to all {1} people in {0}.",
+  "⬇️ 받아쓰기 모델 내려받는 중 {0}% (처음 한 번). 녹음은 지금도 할 수 있어요.": "⬇️ Downloading the transcription model, {0}% (first time only). You can already record.",
+  "⚠️ 받아쓰기 모델을 내려받지 못했어요. 인터넷 연결을 확인해 주세요 (자동으로 다시 시도해요).": "⚠️ Couldn't download the transcription model. Check your internet connection (it will retry by itself).",
+  "⚠️ 시스템 오디오 녹음 권한이 꺼져 있어 상대방 소리가 녹음되지 않아요.": "⚠️ System audio recording is off, so the other side isn't being recorded.",
+  "설정 열기": "Open Settings",
+  "미팅": "Meeting", "＋ 직접 입력": "＋ Type a name", "미팅명": "Meeting name", "추가": "Add", "닫기": "Close",
+  "대면": "In person", "비대면": "Online", "설명 보기": "What's this?", "마이크 (내 목소리)": "Mic (your voice)", "듣는 기기": "Output device",
+  "자동": "Auto", "직접 선택": "Chosen by you", "자동으로": "Back to auto", "지금: {0}": "Now: {0}", "기기 없음": "No device",
+  "진행 중": "Now", "직접 입력": "Typed", "지우기": "Delete",
+  "시작할 때 일정 확인 (없으면 미팅명을 물어봐요)": "Check the calendar at start (or ask for a name)",
+  "캘린더 접근 허용": "Allow calendar access", "캘린더 연결": "Connect calendar", "남은 일정 없음": "Nothing left today",
+  "최근": "Recent", "멈춘 작업 다시 시도": "Retry", "접기": "Show less", "{0}개 더 보기": "{0} more",
+  "아직 녹음한 미팅이 없어요": "No recordings yet",
+  "{0}에 보관된 전사문 열기": "Open the transcript saved on this {0}", "받는 사람: {0}": "To: {0}",
+  "전사문": "Transcript", "메일": "Email", "폴더": "Folder",
+  "⚙︎ 설정": "⚙︎ Settings", "저장 폴더": "Save to", "열기": "Open", "전사문 보관": "Transcripts",
+  "꺼짐 (설정 파일의 transcript_archive)": "Off (transcript_archive in the settings file)",
+  "연결 안 됨": "Not connected", "다시 연결": "Reconnect", "Gmail로도 받기": "Get it by Gmail",
+  "받는 메일 추가": "Add recipient", "목록에서 지우기": "Remove from list",
+  "'#채널이름 a@회사.com, b@회사.com'처럼 붙여 넣으면 그룹으로 저장돼요": "Paste '#channel-name a@company.com, b@company.com' to save a group",
+  "외부 참석자가 있는 미팅의 전사문을 팀 계정에도 보내요. 녹음 중에 이번 미팅만 뺄 수도 있어요.": "Also sends transcripts of meetings with outside guests to the team account. You can skip one while recording.",
+  "외부 미팅은 팀 계정에도": "External meetings to team too", "팀 계정 메일": "Team email",
+  "캘린더": "Calendar", "Google 캘린더": "Google Calendar", "맥 캘린더 앱": "Mac Calendar app", "연결": "Connect",
+  "단축키": "Shortcut", "녹음 시작·종료 · 노트북을 덮어도 종료": "Start/stop · closing the lid also stops",
+  "파일": "Files", "설정 파일": "Settings file", "작업 폴더": "Work folder", "로그": "Log",
+  "받는 메일은 하나 이상 골라야 해요": "Keep at least one recipient selected",
+  "맥": "Mac", "맥북": "MacBook", "기본": "default",
+};
+const T = (ko, ...v) => ((LANG === "en" && EN[ko]) || ko).replace(/\{(\d)\}/g, (_, i) => v[i]);
+let LANG = "ko";
+// 처음부터 적혀 있는 문구(글자, title, placeholder)를 모아 두었다가 언어가 바뀌면 다시 쓴다
+const fixed = [];
+{
+  const walk = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const n = walk.currentNode, ko = n.data.trim();
+    if (/[가-힣]/.test(ko) && !n.parentElement.closest(".ko, .en")) fixed.push([ko, (t) => { n.data = n.data.replace(n.data.trim(), () => t); }]); }
+  document.querySelectorAll("main [title], main [placeholder]").forEach((e) => ["title", "placeholder"].forEach((k) => {
+    const ko = e.getAttribute(k); if (ko && /[가-힣]/.test(ko) && !e.dataset.lang) fixed.push([ko, (t) => e.setAttribute(k, t)]); }));
+}
+function setLang(lang) {
+  LANG = lang === "en" ? "en" : "ko";
+  if (document.documentElement.lang !== LANG || !setLang.done) {
+    document.documentElement.lang = LANG; setLang.done = true;
+    document.title = LANG === "en" ? "Meeting Recorder" : "미팅 녹취";
+    fixed.forEach(([ko, put]) => put(T(ko)));
+  }
+  document.querySelectorAll("#langSeg [data-lang]").forEach((b) => {
+    b.classList.toggle("sel", b.dataset.lang === LANG); b.setAttribute("aria-pressed", b.dataset.lang === LANG); });
+}
+
 let S = null;               // 마지막으로 받은 상태
 let selected = "auto";      // 고른 미팅
 let renderedKeys = {};      // 섹션별로 마지막에 그린 내용 (입력 중인 칸을 덮어쓰지 않으려고)
@@ -260,10 +332,11 @@ function toast(text) { const t = $("toast"); t.textContent = text; t.classList.a
 
 window.render = function (state) {
   S = state;
-  const pc = state.computer || "맥";  // 화면에 쓰는 컴퓨터 이름 (맥 / PC)
+  setLang(state.lang);
+  const pc = T(state.computer || "맥");  // 화면에 쓰는 컴퓨터 이름 (맥 / PC)
   document.querySelectorAll(".pc").forEach((e) => { e.textContent = pc; });
-  document.querySelectorAll(".pc-mic").forEach((e) => { e.textContent = pc === "맥" ? "맥북" : "기본"; });
-  $("sysMeter").title = `${pc}에서 나는 소리 (화상회의 상대방)`;
+  document.querySelectorAll(".pc-mic").forEach((e) => { e.textContent = T(pc === "PC" ? "기본" : "맥북"); });
+  $("sysMeter").title = T("{0}에서 나는 소리 (화상회의 상대방)", pc);
   // 한 번만 적용할 값: 다시 그릴 때(미팅을 직접 고를 때 등) 또 적용되면 고른 미팅이 되돌아가므로 쓰고 지운다
   if (state.toast) { toast(state.toast); delete state.toast; }
   if (state.select_key) { selected = state.select_key; delete state.select_key; }
@@ -273,31 +346,31 @@ window.render = function (state) {
   $("hero").className = "card hero" + (rec ? " recording" : state.processing ? " processing" : "");
   $("startBtn").hidden = !!rec; $("stopBtn").hidden = !rec;
   $("startBtn").disabled = !state.can_record;
-  $("stopBtn").title = `${state.hotkey || ""} 또는 노트북을 덮어도 종료돼요`;
-  $("startBtn").title = `단축키 ${state.hotkey || ""}`;
+  $("stopBtn").title = T("{0} 또는 노트북을 덮어도 종료돼요", state.hotkey || "");
+  $("startBtn").title = T("단축키 {0}", state.hotkey || "");
   if (rec) {
-    $("stateText").textContent = "녹음 중";
+    $("stateText").textContent = T("녹음 중");
     recBase = { elapsed: rec.elapsed, at: performance.now() };
-    $("stateSub").textContent = rec.resolved ? rec.title : "일정 확인 중…";
-    $("recMode").textContent = (MODE[rec.mode] || "") + (rec.mode_detected ? ` · ${rec.mode_detected}` : "");
+    $("stateSub").textContent = rec.resolved ? rec.title : T("일정 확인 중…");
+    $("recMode").textContent = T(MODE[rec.mode] || "") + (rec.mode_detected ? ` · ${rec.mode_detected}` : "");
     $("recMic").textContent = rec.mic || "-";
     $("lvMic").style.width = Math.round((rec.levels?.mic || 0) * 100) + "%";
     $("lvSys").style.width = Math.round((rec.levels?.sys || 0) * 100) + "%";
     const tm = rec.team || {};
     $("recTeam").hidden = !(tm.email && tm.external);
-    $("recTeam").textContent = "📨 팀 계정";
+    $("recTeam").textContent = T("📨 팀 계정");
     $("recTeam").classList.toggle("off", !tm.on);
-    $("recTeam").title = tm.on ? `외부 미팅이라 전사문을 ${tm.email}에도 보내요. 누르면 이번 미팅만 빼요.`
-      : `이번 미팅은 팀 계정(${tm.email})에 보내지 않아요. 누르면 다시 보내요.`;
+    $("recTeam").title = tm.on ? T("외부 미팅이라 전사문을 {0}에도 보내요. 누르면 이번 미팅만 빼요.", tm.email)
+      : T("이번 미팅은 팀 계정({0})에 보내지 않아요. 누르면 다시 보내요.", tm.email);
     setHTML("recGroups", (state.recipients.groups || []).map((g) => {  // 그룹 버튼: 이번 미팅만 그룹 전체에게
       const on = state.recipients.selected.includes(g.name);
-      const tip = on ? `이번 미팅 전사문을 ${g.name} ${g.emails.length}명 모두에게 보내요. 누르면 빼요.`
-        : `누르면 이번 미팅 전사문을 ${g.name} ${g.emails.length}명 모두에게도 보내요.`;
+      const tip = on ? T("이번 미팅 전사문을 {0} {1}명 모두에게 보내요. 누르면 빼요.", g.name, g.emails.length)
+        : T("누르면 이번 미팅 전사문을 {0} {1}명 모두에게도 보내요.", g.name, g.emails.length);
       return `<button class="link small rec-group ${on ? "" : "off"}" data-group="${esc(g.name)}" title="${esc(tip)}">📨 ${esc(g.name)}</button>`;
     }).join(""));
   } else {
     recBase = null; $("elapsed").textContent = "";
-    $("stateText").textContent = state.processing ? "처리 중" : "대기 중";
+    $("stateText").textContent = T(state.processing ? "처리 중" : "대기 중");
     $("stateSub").innerHTML = state.processing ? esc(state.processing) : `<kbd>${esc(state.hotkey || "")}</kbd>`;
   }
   $("recInfo").hidden = !rec;
@@ -308,15 +381,15 @@ window.render = function (state) {
   $("volumeRow").hidden = !(rec && v);
   if (rec && v && !volumeDragging) {
     $("volume").value = Math.round(v.value * 100); $("volumeVal").textContent = Math.round(v.value * 100) + "%";
-    $("volumeLabel").textContent = `듣는 소리 (${v.device})`;
+    $("volumeLabel").textContent = T("듣는 소리 ({0})", v.device);
   }
 
   // 알림 줄: 필요할 때만
   const md = state.model || {};
   $("modelNote").hidden = !(md.state === "downloading" || md.state === "error");
   $("modelNote").textContent = md.state === "downloading"
-    ? `⬇️ 받아쓰기 모델 내려받는 중 ${md.percent}% (처음 한 번). 녹음은 지금도 할 수 있어요.`
-    : md.state === "error" ? `⚠️ 받아쓰기 모델을 내려받지 못했어요. 인터넷 연결을 확인해 주세요 (자동으로 다시 시도해요).` : "";
+    ? T("⬇️ 받아쓰기 모델 내려받는 중 {0}% (처음 한 번). 녹음은 지금도 할 수 있어요.", md.percent)
+    : md.state === "error" ? T("⚠️ 받아쓰기 모델을 내려받지 못했어요. 인터넷 연결을 확인해 주세요 (자동으로 다시 시도해요).") : "";
   $("warning").hidden = !state.warning; $("warning").textContent = state.warning ? "⚠️ " + state.warning : "";
   const perm = state.capture === "tap" ? state.capture_permission : "granted";
   $("permWarn").hidden = perm !== "denied";
@@ -327,9 +400,9 @@ window.render = function (state) {
     renderMeetings(state.meetings);
     document.querySelectorAll("#modeSeg [data-mode]").forEach((b) => b.classList.toggle("sel", b.dataset.mode === state.mode));
     $("modeHint").innerHTML = state.mode_auto
-      ? `자동${state.mode_hint ? " · " + esc(state.mode_hint) : ""}`
-      : `직접 선택 · <button class="link small" data-automode="1">자동으로</button>`;
-    $("modeReason").textContent = state.mode_auto && state.mode_reason ? "지금: " + state.mode_reason : "";
+      ? `${T("자동")}${state.mode_hint ? " · " + esc(state.mode_hint) : ""}`
+      : `${T("직접 선택")} · <button class="link small" data-automode="1">${T("자동으로")}</button>`;
+    $("modeReason").textContent = state.mode_auto && state.mode_reason ? T("지금: {0}", state.mode_reason) : "";
     renderAudio(state.audio);
   }
 
@@ -338,8 +411,8 @@ window.render = function (state) {
   const jobs = showAllJobs ? state.jobs : state.jobs.slice(0, JOBS_VISIBLE);
   const more = state.jobs.length - JOBS_VISIBLE;
   $("moreJobs").hidden = more <= 0;
-  $("moreJobs").textContent = showAllJobs ? "접기" : `${more}개 더 보기`;
-  setHTML("jobs", state.jobs.length ? jobs.map(jobHTML).join("") : `<div class="empty">아직 녹음한 미팅이 없어요</div>`);
+  $("moreJobs").textContent = showAllJobs ? T("접기") : T("{0}개 더 보기", more);
+  setHTML("jobs", state.jobs.length ? jobs.map(jobHTML).join("") : `<div class="empty">${T("아직 녹음한 미팅이 없어요")}</div>`);
 
   renderSettings(state);
 };
@@ -348,12 +421,12 @@ function jobHTML(j) {
   let act = "";
   if (j.tone === "ok") {
     act = `<span class="ok" title="${esc(j.status)}">✓</span>`
-      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="${S && S.computer || "맥"}에 보관된 전사문 열기">전사문</button>` : "")
-      + (j.link ? `<button class="link small" data-url="${esc(j.link)}" title="받는 사람: ${esc((j.recipients || []).join(", "))}">메일</button>` : "")
-      + (j.folder ? `<button class="link small" data-path="${esc(j.folder)}">폴더</button>` : "");
+      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="${T("{0}에 보관된 전사문 열기", T(S && S.computer || "맥"))}">${T("전사문")}</button>` : "")
+      + (j.link ? `<button class="link small" data-url="${esc(j.link)}" title="${esc(T("받는 사람: {0}", (j.recipients || []).join(", ")))}">${T("메일")}</button>` : "")
+      + (j.folder ? `<button class="link small" data-path="${esc(j.folder)}">${T("폴더")}</button>` : "");
   } else {
     act = `<span class="pill ${j.tone}">${esc(j.status)}</span>`
-      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="${S && S.computer || "맥"}에 보관된 전사문 열기">전사문</button>` : "");
+      + (j.transcript ? `<button class="link small" data-path="${esc(j.transcript)}" title="${T("{0}에 보관된 전사문 열기", T(S && S.computer || "맥"))}">${T("전사문")}</button>` : "");
   }
   return `<div class="job"><span class="when">${esc(j.when)}</span><span class="title" title="${esc(j.title)}">${esc(j.title)}</span>
     <span class="dur">${esc(j.duration)}</span><span class="act">${act}</span>
@@ -364,14 +437,14 @@ function renderAudio(a) {
   if (!a) return;
   const opts = (list) => list.length
     ? list.map((d) => `<option value="${esc(d.uid)}">${esc(d.name)}</option>`).join("")
-    : `<option value="">기기 없음</option>`;
+    : `<option value="">${T("기기 없음")}</option>`;
   setHTML("inSel", opts(a.inputs)); setHTML("outSel", opts(a.outputs));
   for (const [id, val] of [["inSel", a.input], ["outSel", a.output]]) {
     const el = $(id); if (document.activeElement !== el && el.value !== val) el.value = val;
   }
   const tap = S && (S.capture === "tap" || S.capture === "wasapi");  // 듣는 기기를 고를 필요 없는 방식
   $("outWrap").hidden = tap;
-  const notes = (a.notes || []).filter((n) => !tap || n.includes("마이크"));
+  const notes = (a.notes || []).filter((n) => !tap || /마이크|\bmic\b/i.test(n));
   $("audioNote").hidden = !notes.length; $("audioNote").textContent = notes.join(" · ");
 }
 
@@ -384,26 +457,26 @@ function renderMeetings(ms) {
   if (selected !== "auto" && !findMeeting(selected)) selected = "auto";
   const opt = (key, body) => `<div class="opt ${selected === key ? "sel" : ""}" data-key="${esc(key)}">${body}</div>`;
   let html = ms.events.map((m) => opt(m.key, `<span class="time">${esc(m.time)}</span>
-      <span class="title">${esc(m.title)}</span>${m.now ? `<span class="tag">진행 중</span>` : ""}`)).join("");
-  html += ms.console.map((m) => opt(m.key, `<span class="time">직접 입력</span><span class="title">${esc(m.title)}</span>
-      <button class="icon x" title="지우기" data-delete="${esc(m.id)}">✕</button>`)).join("");
-  html += opt("auto", `<span class="time">자동</span><span class="title muted">시작할 때 일정 확인 (없으면 미팅명을 물어봐요)</span>`);
+      <span class="title">${esc(m.title)}</span>${m.now ? `<span class="tag">${T("진행 중")}</span>` : ""}`)).join("");
+  html += ms.console.map((m) => opt(m.key, `<span class="time">${T("직접 입력")}</span><span class="title">${esc(m.title)}</span>
+      <button class="icon x" title="${T("지우기")}" data-delete="${esc(m.id)}">✕</button>`)).join("");
+  html += opt("auto", `<span class="time">${T("자동")}</span><span class="title muted">${T("시작할 때 일정 확인 (없으면 미팅명을 물어봐요)")}</span>`);
   setHTML("meetingOptions", html);
 
   const cal = S && S.calendar;
   const calOff = cal && cal.source === "none";
   setHTML("eventsNote", calOff
-    ? `<button class="link small" data-calendar="1">📅 ${cal.mac_status === "denied" ? "캘린더 접근 허용" : "캘린더 연결"}</button>`
-    : esc(ms.events_note || (ms.events.length ? "" : "남은 일정 없음")));
+    ? `<button class="link small" data-calendar="1">📅 ${T(cal.mac_status === "denied" ? "캘린더 접근 허용" : "캘린더 연결")}</button>`
+    : esc(ms.events_note || (ms.events.length ? "" : T("남은 일정 없음"))));
 }
 
 function renderSettings(state) {
   $("folderPath").textContent = (state.output_dir || "").replace(/^\/Users\/[^/]+/, "~");
-  $("archivePath").textContent = state.archive_dir ? state.archive_dir.replace(/^\/Users\/[^/]+/, "~") : "꺼짐 (설정 파일의 transcript_archive)";
+  $("archivePath").textContent = state.archive_dir ? state.archive_dir.replace(/^\/Users\/[^/]+/, "~") : T("꺼짐 (설정 파일의 transcript_archive)");
   $("archiveOpen").hidden = !state.archive_dir;
   const toMail = (state.delivery || []).includes("gmail");
-  $("account").textContent = state.google ? state.account : "연결 안 됨";
-  $("googleBtn").textContent = state.google ? "다시 연결" : "Gmail로도 받기";
+  $("account").textContent = state.google ? state.account : T("연결 안 됨");
+  $("googleBtn").textContent = T(state.google ? "다시 연결" : "Gmail로도 받기");
   $("mailBox").hidden = !toMail;
   const r = state.recipients;
   setHTML("recipients", (r.groups || []).map((g) => {  // 슬랙 채널 그룹: 누르면 멤버 전체에게
@@ -413,15 +486,15 @@ function renderSettings(state) {
   }).join("") + r.known.map((e) => {
     const on = r.selected.includes(e);
     return `<span class="chip ${on ? "on" : ""}" data-email="${esc(e)}">${on ? "✓ " : ""}${esc(e)}` +
-      (e !== state.account ? `<button class="x" title="목록에서 지우기" data-remove="${esc(e)}">×</button>` : "") + `</span>`;
+      (e !== state.account ? `<button class="x" title="${T("목록에서 지우기")}" data-remove="${esc(e)}">×</button>` : "") + `</span>`;
   }).join(""));
   const tm = state.team || {};
   $("teamOn").checked = !!tm.enabled;
   if (document.activeElement !== $("teamEmail")) $("teamEmail").value = tm.email || "";
   const cal = state.calendar || {};
-  setHTML("calRow", cal.source === "google" ? `<span>Google 캘린더</span>`
-    : cal.source === "mac" ? `<span>맥 캘린더 앱</span>`
-    : `<span class="muted">연결 안 됨</span><button class="link small" data-calendar="1">연결</button>`);
+  setHTML("calRow", cal.source === "google" ? `<span>${T("Google 캘린더")}</span>`
+    : cal.source === "mac" ? `<span>${T("맥 캘린더 앱")}</span>`
+    : `<span class="muted">${T("연결 안 됨")}</span><button class="link small" data-calendar="1">${T("연결")}</button>`);
   $("hotkey").textContent = state.hotkey || "";
 }
 
@@ -431,15 +504,17 @@ setInterval(tick, 250);
 // ---------------- 이벤트
 document.addEventListener("click", (e) => {
   const t = e.target;
+  const lang = t.closest("[data-lang]");
+  if (lang) { if (lang.dataset.lang !== LANG) { setLang(lang.dataset.lang); send({ action: "set_language", lang: LANG }); } return; }
   const del = t.closest("[data-delete]"); if (del) { e.stopPropagation(); send({ action: "delete_meeting", id: del.dataset.delete }); return; }
   const rm = t.closest("[data-remove]"); if (rm) { e.stopPropagation(); send({ action: "remove_recipient", email: rm.dataset.remove }); return; }
   const grp = t.closest("[data-group]");
   if (grp) { const on = grp.classList.contains("off");
-    if (!on && S && S.recipients.selected.length === 1) { toast("받는 메일은 하나 이상 골라야 해요"); return; }
+    if (!on && S && S.recipients.selected.length === 1) { toast(T("받는 메일은 하나 이상 골라야 해요")); return; }
     send({ action: "toggle_recipient", email: grp.dataset.group, on }); return; }
   const chip = t.closest(".chip[data-email]");
   if (chip) { const on = !chip.classList.contains("on");
-    if (!on && S && S.recipients.selected.length === 1) { toast("받는 메일은 하나 이상 골라야 해요"); return; }
+    if (!on && S && S.recipients.selected.length === 1) { toast(T("받는 메일은 하나 이상 골라야 해요")); return; }
     send({ action: "toggle_recipient", email: chip.dataset.email, on }); return; }
   const opt = t.closest(".opt[data-key]"); if (opt) { selected = opt.dataset.key; renderedKeys.meetingOptions = null;
     if (S) window.render(S); return; }
@@ -478,6 +553,7 @@ $("teamEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") e.tar
 $("recTeam").onclick = () => { if (S && S.recording && S.recording.team)
   send({ action: "set_team_for_recording", on: !S.recording.team.on }); };
 
+setLang("ko");
 send({ action: "ready" });
 </script>
 </body>

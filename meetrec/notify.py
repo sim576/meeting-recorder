@@ -6,6 +6,7 @@ import logging
 import subprocess
 from typing import Callable
 
+from .i18n import tr, tr_title
 from .osutil import IS_WINDOWS
 
 log = logging.getLogger(__name__)
@@ -24,6 +25,7 @@ def _esc(s: str) -> str:
 
 
 def notify(title: str, message: str, subtitle: str = "") -> None:
+    title, message, subtitle = tr_title(title), tr(message), tr(subtitle)
     if IS_WINDOWS or _handler is not None:
         if _handler is None:
             log.info("알림(표시 안 됨): %s — %s", title, message)

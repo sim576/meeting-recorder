@@ -23,7 +23,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from meetrec import __version__, callmode, devices, labels, notify as notify_mod, osutil, output, prefs, wincall, winicon, winrec
+from meetrec import __version__, callmode, devices, i18n, labels, notify as notify_mod, osutil, output, prefs, wincall, winicon, winrec
 from meetrec.config import (
     CONFIG_PATH,
     CREDENTIALS_PATH,
@@ -40,6 +40,7 @@ from meetrec.config import (
 from meetrec.display import meter as _meter, short_when as _short_when
 from meetrec.gcal import console_meeting, find_current_events, list_events, manual_meeting
 from meetrec.google_auth import AuthRequired, get_credentials, gmail_service, has_client_secret
+from meetrec.i18n import tr
 from meetrec.jobs import PCM, PROCESSABLE, STEP_LABEL, Job, Worker, all_jobs, recover_interrupted
 from meetrec.mailer import my_address
 from meetrec.model import ModelDownload
@@ -82,6 +83,7 @@ class WinApp:
         self.recorder: winrec.WasapiRecorder | None = None
         self.job: Job | None = None
         self.account = prefs.load().get("account", "")
+        i18n.set_lang(prefs.language())
         self.hotkey = None
         self.hotkey_label = ""
         self.window = None
@@ -159,7 +161,7 @@ class WinApp:
         self.call(self._post_launch)
         html = HTML_PATH.read_text(encoding="utf-8")
         self.window = webview.create_window(
-            APP_TITLE, html=html, js_api=_Api(self), width=560, height=720, min_size=(420, 480),
+            tr(APP_TITLE), html=html, js_api=_Api(self), width=560, height=720, min_size=(420, 480),
             hidden=not self._visible,
         )
         self.window.events.closing += self._on_closing
@@ -204,19 +206,19 @@ class WinApp:
 
         def label_toggle(_item):
             hk = f" ({self.hotkey_label})" if self.hotkey_label else ""
-            return f"녹음 종료{hk}" if self.recorder else f"녹음 시작{hk}"
+            return tr(f"녹음 종료{hk}" if self.recorder else f"녹음 시작{hk}")
 
         menu = pystray.Menu(
-            pystray.MenuItem("콘솔 열기", lambda: self.call(self.open_console), default=True),
+            pystray.MenuItem(lambda _: tr("콘솔 열기"), lambda: self.call(self.open_console), default=True),
             pystray.MenuItem(label_toggle, lambda: self.call(self.on_toggle)),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Google 계정 연결…", lambda: self.call(self.on_connect_google)),
-            pystray.MenuItem("로그 보기", lambda: osutil.open_path(LOG_DIR / "app.log")),
+            pystray.MenuItem(lambda _: tr("Google 계정 연결…"), lambda: self.call(self.on_connect_google)),
+            pystray.MenuItem(lambda _: tr("로그 보기"), lambda: osutil.open_path(LOG_DIR / "app.log")),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("종료", lambda: self.call(self.on_quit)),
+            pystray.MenuItem(lambda _: tr("종료"), lambda: self.call(self.on_quit)),
         )
         self._icons = {k: winicon.draw(64, c) for k, c in (("idle", winicon.IDLE), ("rec", winicon.REC), ("busy", winicon.BUSY))}
-        self.icon = pystray.Icon("MeetingRecorder", self._icons["idle"], APP_TITLE, menu)
+        self.icon = pystray.Icon("MeetingRecorder", self._icons["idle"], tr(APP_TITLE), menu)
         threading.Thread(target=self.icon.run, name="tray", daemon=True).start()
 
     def _tray_notify(self, title: str, message: str) -> None:
@@ -228,12 +230,12 @@ class WinApp:
             return
         s = self.worker.summary()
         if self.recorder:
-            state, tip = "rec", f"{APP_TITLE} — 녹음 중 {_fmt_elapsed(self.recorder.elapsed)}"
+            state, tip = "rec", tr(f"{APP_TITLE} — 녹음 중 {_fmt_elapsed(self.recorder.elapsed)}")
         elif s["current"]:
-            state, tip = "busy", f"{APP_TITLE} — {s['current'][0]} {s['current'][1]}"
+            state, tip = "busy", f"{tr(APP_TITLE)} — {s['current'][0]} {tr(s['current'][1])}"
         else:
             state = "idle"
-            tip = APP_TITLE + (f" — 재시도 대기 {s['failing']}건" if s["failing"] else "")
+            tip = tr(APP_TITLE + (f" — 재시도 대기 {s['failing']}건" if s["failing"] else ""))
         try:
             if state != self._tray_state:
                 self.icon.icon = self._icons[state]
@@ -662,7 +664,20 @@ class WinApp:
             state["toast"], self._toast = self._toast, None
         if self._select_key:
             state["select_key"], self._select_key = self._select_key, None
-        return state
+        return i18n.localize_state(state)
+
+    # ------------------------------------------------------------------ 화면 언어
+    def set_language(self, code: str) -> None:
+        """콘솔의 EN/KR 버튼: 화면·트레이 메뉴·알림 언어를 바꾸고 기억한다."""
+        prefs.set_language(i18n.set_lang(code))
+        try:
+            if self.window is not None:
+                self.window.set_title(tr(APP_TITLE))
+            if self.icon is not None:
+                self.icon.update_menu()
+        except Exception:
+            log.debug("창·트레이 언어 바꾸기 실패", exc_info=True)
+        self._update_tray()
 
     # ------------------------------------------------------------------ 콘솔 메시지
     def on_console_message(self, msg: dict) -> None:
@@ -676,6 +691,8 @@ class WinApp:
         log.info("콘솔: %s", action)
         if action == "ready":
             self._page_ready = True
+        elif action == "set_language":
+            self.set_language(str(msg.get("lang") or ""))
         elif action == "start":
             if not self.recorder:
                 key = str(msg.get("key") or "auto")
@@ -858,7 +875,7 @@ class WinApp:
             self._set_meeting(job, meeting)
             return
         started = datetime.fromisoformat(job.data["recording"]["started_at"])
-        self._ask_meeting_name(job, f"미팅 {started:%H:%M}")
+        self._ask_meeting_name(job, tr(f"미팅 {started:%H:%M}"))
 
     def _ask_meeting_name(self, job: Job, default: str) -> None:
         """캘린더에 일정이 없으면 콘솔 창에서 미팅 이름을 묻는다. 답이 없으면 기본 이름."""
@@ -872,7 +889,7 @@ class WinApp:
                         break
                     time.sleep(0.1)
                 name = self.window.evaluate_js(
-                    f"prompt({json.dumps('캘린더에 일정이 없어요. 미팅 이름을 입력해 주세요.')}, {json.dumps(default)})"
+                    f"prompt({json.dumps(tr('캘린더에 일정이 없어요. 미팅 이름을 입력해 주세요.'))}, {json.dumps(default)})"
                 )
             except Exception:
                 log.debug("미팅 이름 묻기 실패", exc_info=True)
@@ -946,7 +963,7 @@ class WinApp:
 
                 if not has_client_secret():
                     kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
-                    picked = self.window.create_file_dialog(kind, file_types=("Google 연결 파일 (*.json)",))
+                    picked = self.window.create_file_dialog(kind, file_types=(tr("Google 연결 파일 (*.json)"),))
                     if not picked:
                         return
                     path = picked[0] if isinstance(picked, (list, tuple)) else picked
@@ -961,7 +978,9 @@ class WinApp:
                     DATA_DIR.mkdir(parents=True, exist_ok=True)
                     shutil.copy(path, CREDENTIALS_PATH)
                 elif TOKEN_PATH.exists():
-                    if not self.window.create_confirmation_dialog("Google 계정 다시 연결", "기존 연결을 지우고 다시 승인할까요?"):
+                    if not self.window.create_confirmation_dialog(
+                        tr("Google 계정 다시 연결"), tr("기존 연결을 지우고 다시 승인할까요?")
+                    ):
                         return
                     TOKEN_PATH.unlink(missing_ok=True)
                 notify(APP_TITLE, "브라우저에서 Google 계정을 고르고 권한을 허용해 주세요.")
